@@ -6,6 +6,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <cstdint>
 
 #define LOG_TAG "QnetLlama"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
@@ -14,6 +15,37 @@ static std::mutex g_mutex;
 static llama_model * g_model = nullptr;
 static llama_context * g_context = nullptr;
 static bool g_backend_initialized = false;
+
+
+static jstring to_java_utf8(JNIEnv * env, const std::string & value) {
+    std::vector<jchar> utf16;
+    utf16.reserve(value.size());
+    for (size_t i = 0; i < value.size();) {
+        const uint8_t c = static_cast<uint8_t>(value[i]);
+        uint32_t cp = 0;
+        size_t n = 0;
+        if (c < 0x80) { cp = c; n = 1; }
+        else if ((c & 0xE0) == 0xC0 && i + 1 < value.size()) { cp = c & 0x1F; n = 2; }
+        else if ((c & 0xF0) == 0xE0 && i + 2 < value.size()) { cp = c & 0x0F; n = 3; }
+        else if ((c & 0xF8) == 0xF0 && i + 3 < value.size()) { cp = c & 0x07; n = 4; }
+        else { utf16.push_back(static_cast<jchar>(0xFFFD)); ++i; continue; }
+        bool valid = true;
+        for (size_t j = 1; j < n; ++j) {
+            const uint8_t d = static_cast<uint8_t>(value[i + j]);
+            if ((d & 0xC0) != 0x80) { valid = false; break; }
+            cp = (cp << 6) | (d & 0x3F);
+        }
+        if (!valid) { utf16.push_back(static_cast<jchar>(0xFFFD)); ++i; continue; }
+        i += n;
+        if (cp <= 0xFFFF) utf16.push_back(static_cast<jchar>(cp));
+        else if (cp <= 0x10FFFF) {
+            cp -= 0x10000;
+            utf16.push_back(static_cast<jchar>(0xD800 + (cp >> 10)));
+            utf16.push_back(static_cast<jchar>(0xDC00 + (cp & 0x3FF)));
+        } else utf16.push_back(static_cast<jchar>(0xFFFD));
+    }
+    return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
+}
 
 static void unload_locked() {
     if (g_context) {
@@ -66,7 +98,7 @@ Java_app_qnet_mobile_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path,
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_app_qnet_mobile_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring prompt, jint max_tokens, jfloat temperature) {
+Java_app_qnet_mobile_NativeLlama_nativeGenerateStreaming(JNIEnv * env, jobject, jstring prompt, jint max_tokens, jfloat temperature, jobject listener) {
     const char * chars = env->GetStringUTFChars(prompt, nullptr);
     if (!chars) return to_java(env, "Could not read prompt");
     const std::string input(chars);
@@ -92,6 +124,8 @@ Java_app_qnet_mobile_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring p
     }
     if (token_count <= 0) return to_java(env, "Prompt tokenization failed.");
     tokens.resize(static_cast<size_t>(token_count));
+    // Keep prompt batches within the context batch limit while retaining the latest conversation.
+    if (tokens.size() > 480) tokens.erase(tokens.begin(), tokens.end() - 480);
 
     llama_batch batch = llama_batch_get_one(tokens.data(), token_count);
     if (llama_decode(g_context, batch) != 0) return to_java(env, "The model rejected the prompt. Context may be too small.");
@@ -105,7 +139,9 @@ Java_app_qnet_mobile_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring p
     }
 
     std::string output;
-    const int limit = std::clamp(static_cast<int>(max_tokens), 1, 1024);
+    jclass listener_class = listener ? env->GetObjectClass(listener) : nullptr;
+    jmethodID on_token = listener_class ? env->GetMethodID(listener_class, "onToken", "(Ljava/lang/String;)V") : nullptr;
+    const int limit = std::clamp(static_cast<int>(max_tokens), 1, 256);
     for (int i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
@@ -120,11 +156,27 @@ Java_app_qnet_mobile_NativeLlama_nativeGenerate(JNIEnv * env, jobject, jstring p
             output.append(piece, static_cast<size_t>(piece_size));
         }
 
+        if (on_token && !output.empty()) {
+            jstring partial = to_java_utf8(env, output);
+            if (partial) {
+                env->CallVoidMethod(listener, on_token, partial);
+                env->DeleteLocalRef(partial);
+            }
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                LOGE("Token listener raised an exception");
+            }
+        }
         batch = llama_batch_get_one(const_cast<llama_token *>(&token), 1);
-        if (llama_decode(g_context, batch) != 0) break;
+        const int decode_result = llama_decode(g_context, batch);
+        if (decode_result != 0) {
+            LOGE("llama_decode failed while generating: %d", decode_result);
+            break;
+        }
     }
     llama_sampler_free(sampler);
-    return to_java(env, output);
+    if (listener_class) env->DeleteLocalRef(listener_class);
+    return to_java_utf8(env, output);
 }
 
 extern "C" JNIEXPORT void JNICALL
