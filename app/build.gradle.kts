@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "app.qnet.mobile"
-        minSdk = 26
+        minSdk = 27
         targetSdk = 35
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++17") } }
@@ -36,6 +36,7 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("com.qualcomm.qti:geniex-android:0.10.0")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.ui:ui-graphics")
