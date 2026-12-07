@@ -199,7 +199,7 @@ private fun QnetApp(activity: ComponentActivity) {
                     Header(fg, muted, accent, models.size)
                     Spacer(Modifier.height(10.dp))
                     when (page) {
-                        "Chat" -> ChatScreen(loaded != null, engine, fg, muted, glass, accent)
+                        "Chat" -> ChatScreen(loaded != null, engine, fg, muted, glass, accent, { page = "Settings" })
                         "Models" -> ModelsScreen(activity, models, note, engine, busy, dlName, dlProgress, dlText, fg, muted, glass, accent,
                             { picker.launch(arrayOf("*/*")) },
                             { item ->
@@ -321,40 +321,79 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
 }
 
 @Composable
-private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color) {
+private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, openSettings: () -> Unit) {
     var draft by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(listOf<Message>()) }
     var generating by remember { mutableStateOf(false) }
+    var activityLabel by remember { mutableStateOf("Preparing your prompt") }
+    val pulse = rememberInfiniteTransition(label = "qnet-generation")
+    val pulseAlpha by pulse.animateFloat(initialValue = .45f, targetValue = 1f, animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     val scope = rememberCoroutineScope()
     fun send() {
         val q = draft.trim()
         if (q.isEmpty() || !loaded || generating) return
-        draft = ""; val history = messages + Message("You", q); messages = history; generating = true
+        draft = ""
+        val history = messages + Message("You", q)
+        messages = history + Message("Qnet", "")
+        generating = true
+        activityLabel = "Preparing your prompt"
         scope.launch {
-            val prompt = history.takeLast(8).joinToString("\n") { if (it.role == "You") "User: " + it.text else "Assistant: " + it.text } + "\nAssistant:"
-            val answer = withContext(Dispatchers.IO) { runCatching { NativeLlama.generate(prompt, 384, .7f) }.getOrElse { "Generation error: " + it.message } }
-            messages = messages + Message("Qnet", answer.ifBlank { "(No text generated.)" }); generating = false
+            val prompt = history.takeLast(6).joinToString("\n") { if (it.role == "You") "User: " + it.text else "Assistant: " + it.text } + "\nAssistant:"
+            activityLabel = "Generating response"
+            val answer = withContext(Dispatchers.IO) {
+                runCatching {
+                    NativeLlama.generateStreaming(prompt, 128, .7f, TokenListener { partial ->
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            messages = messages.dropLast(1) + Message("Qnet", partial)
+                        }
+                    })
+                }.getOrElse { "Generation error: " + (it.message ?: it.javaClass.simpleName) }
+            }
+            messages = messages.dropLast(1) + Message("Qnet", answer.ifBlank { "(The model returned no text. Try a smaller model or fewer CPU threads.)" })
+            generating = false
+            activityLabel = "Ready"
         }
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("New chat", color = fg, fontSize = 24.sp, fontWeight = FontWeight.Bold); Text(if (loaded) engine else "Select a model to begin", color = muted, fontSize = 10.sp, maxLines = 1) }; Text("＋", color = fg, fontSize = 23.sp, modifier = Modifier.clickable { messages = emptyList() }.background(glass, CircleShape).padding(horizontal = 13.dp, vertical = 4.dp)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("New chat", color = fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text(if (loaded) engine else "Select a model to begin", color = muted, fontSize = 10.sp, maxLines = 1)
+            }
+            Text("＋", color = fg, fontSize = 21.sp, modifier = Modifier.clickable { messages = emptyList() }.background(glass, CircleShape).padding(horizontal = 13.dp, vertical = 8.dp))
+            Spacer(Modifier.width(7.dp))
+            Text("⚙", color = fg, fontSize = 19.sp, modifier = Modifier.clickable(onClick = openSettings).background(glass, CircleShape).padding(horizontal = 12.dp, vertical = 9.dp))
+        }
         Panel(fg, glass, Modifier.weight(1f)) {
             if (messages.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("✳", color = accent, fontSize = 40.sp); Text("What can I help with?", color = fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text("✳", color = accent, fontSize = 40.sp)
+                    Text("What can I help with?", color = fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(if (loaded) "Ask anything to get started." else "Open Models and download your first model.", color = muted, fontSize = 11.sp)
                 }
             } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(messages) { m -> Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "You") Alignment.End else Alignment.Start) {
-                    Text(if (m.role == "You") "YOU" else "QNET", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    Text(m.text, color = fg, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.widthIn(max = 310.dp).background(if (m.role == "You") accent.copy(alpha = .16f) else Color.Transparent, RoundedCornerShape(17.dp)).padding(10.dp))
-                } }
-                if (generating) item { Text("Qnet is thinking…", color = muted, fontSize = 11.sp) }
+                items(messages) { m ->
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "You") Alignment.End else Alignment.Start) {
+                        Text(if (m.role == "You") "YOU" else "QNET", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        AnimatedVisibility(visible = true, enter = fadeIn(tween(220)) + slideInVertically(initialOffsetY = { it / 5 })) {
+                            Text(m.text, color = fg, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.widthIn(max = 310.dp).background(if (m.role == "You") accent.copy(alpha = .16f) else Color.Transparent, RoundedCornerShape(17.dp)).padding(10.dp))
+                        }
+                    }
+                }
+                if (generating) item {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                        Box(Modifier.size(8.dp).background(accent.copy(alpha = pulseAlpha), CircleShape))
+                        Text(activityLabel, color = muted.copy(alpha = pulseAlpha), fontSize = 11.sp)
+                    }
+                }
             }
         }
         Column(Modifier.fillMaxWidth().background(glass, RoundedCornerShape(23.dp)).border(1.dp, fg.copy(alpha = .12f), RoundedCornerShape(23.dp)).padding(8.dp)) {
             OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = { Text("Message Qnet…") }, enabled = loaded && !generating, maxLines = 5, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }))
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Ready to generate", color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Button(onClick = { send() }, enabled = loaded && draft.isNotBlank() && !generating, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("↑") } }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ready to generate", color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                Button(onClick = { send() }, enabled = loaded && draft.isNotBlank() && !generating, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("↑") }
+            }
         }
     }
 }
