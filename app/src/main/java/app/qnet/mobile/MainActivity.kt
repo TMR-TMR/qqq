@@ -130,7 +130,7 @@ private fun QnetApp(activity: ComponentActivity) {
     var loaded by remember { mutableStateOf<String?>(null) }
     var npuReady by remember { mutableStateOf(false) }
     var npuBusy by remember { mutableStateOf(false) }
-    var npuStatus by remember { mutableStateOf("Qualcomm GenieX · NPU model not installed") }
+    var npuStatus by remember { mutableStateOf("Qualcomm GenieX · NPU-ready model not downloaded") }
     var conversation by remember { mutableStateOf(listOf<Message>()) }
     var busy by remember { mutableStateOf(false) }
     var dlId by remember { mutableStateOf<Long?>(null) }
@@ -614,10 +614,10 @@ private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note:
                     Panel(fg, glass) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Qualcomm Hexagon NPU", color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text("Qwen3 0.6B · GGUF Q4_0 · downloaded through GenieX", color = muted, fontSize = 10.sp)
+                                Text("Qwen3 0.6B", color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text("GGUF Q4_0 · Hexagon NPU compatible", color = accent, fontSize = 10.sp)
                             }
-                            Button(onClick = installNpu, enabled = !npuBusy) { Text(if (npuBusy) "Working…" else "Install NPU") }
+                            Button(onClick = installNpu, enabled = !npuBusy) { Text(if (npuBusy) "Downloading…" else "Download model") }
                         }
                         Text(npuStatus, color = accent, fontSize = 10.sp)
                     }
@@ -641,7 +641,18 @@ private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note:
                         Text(category + " workspace", color = fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         Text(description, color = muted, fontSize = 12.sp, lineHeight = 18.sp)
                         Spacer(Modifier.height(8.dp))
-                        Text(if (category == "Documents") "Draft with a text model →" else "Runtime integration planned", color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        if (category == "Image") {
+                            Text("Image model and runtime references", color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Qualcomm Stable Diffusion v1.5 model card", color = accent, fontSize = 11.sp, modifier = Modifier.clickable {
+                                runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/qualcomm/Stable-Diffusion-v1.5"))) }
+                            }.padding(vertical = 7.dp))
+                            Text("LDv1 · Android SD1.5 with Snapdragon NPU model downloads", color = accent, fontSize = 11.sp, modifier = Modifier.clickable {
+                                runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ProArt4/LDv1"))) }
+                            }.padding(vertical = 7.dp))
+                            Text("These links open the model/runtime source; Qnet's own diffusion runtime is not connected yet.", color = muted, fontSize = 9.sp, lineHeight = 14.sp)
+                        } else {
+                            Text(if (category == "Documents") "Draft with a text model →" else "Runtime integration planned", color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
