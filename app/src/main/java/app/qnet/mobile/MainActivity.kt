@@ -16,6 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -128,7 +130,11 @@ private fun QnetApp(activity: ComponentActivity) {
             if (setup) {
                 SetupScreen(fg, muted, glass, accent, theme, profile, threads,
                     { theme = it; prefs.edit().putString("theme", it.name).apply() },
-                    { profile = it; prefs.edit().putString("profile", it.name).apply() },
+                    { profile = it; threads = when (it) {
+                        Profile.SAVER -> (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+                        Profile.BALANCED -> Runtime.getRuntime().availableProcessors().coerceAtMost(4).coerceAtLeast(1)
+                        Profile.PERFORMANCE -> Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+                    }; prefs.edit().putString("profile", it.name).putInt("threads", threads).apply() },
                     { threads = it; prefs.edit().putInt("threads", it).apply() },
                     { setup = false; prefs.edit().putBoolean("done", true).apply(); page = "Models" })
             } else {
@@ -199,7 +205,11 @@ private fun QnetApp(activity: ComponentActivity) {
                         "Device" -> DeviceScreen(activity, fg, muted, glass)
                         else -> SettingsScreen(activity, theme, profile, threads, fg, muted, glass, accent,
                             { theme = it; prefs.edit().putString("theme", it.name).apply() },
-                            { profile = it; prefs.edit().putString("profile", it.name).apply() },
+                            { profile = it; threads = when (it) {
+                        Profile.SAVER -> (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+                        Profile.BALANCED -> Runtime.getRuntime().availableProcessors().coerceAtMost(4).coerceAtLeast(1)
+                        Profile.PERFORMANCE -> Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+                    }; prefs.edit().putString("profile", it.name).putInt("threads", threads).apply() },
                             { threads = it; prefs.edit().putInt("threads", it).apply() })
                     }
                     Spacer(Modifier.height(9.dp))
@@ -229,7 +239,7 @@ private fun Header(fg: Color, muted: Color, accent: Color, count: Int) {
 @Composable
 private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, theme: QTheme, profile: Profile, threads: Int,
     setTheme: (QTheme) -> Unit, setProfile: (Profile) -> Unit, setThreads: (Int) -> Unit, finish: () -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(21.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(21.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.height(20.dp))
         Text("Q", color = accent, fontSize = 52.sp, fontWeight = FontWeight.Black)
         Text("Welcome to Qnet", color = fg, fontSize = 29.sp, fontWeight = FontWeight.Bold)
@@ -245,7 +255,6 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
             Slider(threads.toFloat(), { setThreads(it.toInt().coerceAtLeast(1)) }, valueRange = 1f..Runtime.getRuntime().availableProcessors().coerceAtLeast(1).toFloat())
         }
         Panel(fg, glass) { Text("Models built in", color = fg, fontWeight = FontWeight.SemiBold); Text("Qnet includes a starter catalog. Download GGUF models from inside the app, or import your own.", color = muted, fontSize = 11.sp, lineHeight = 16.sp) }
-        Spacer(Modifier.weight(1f))
         Button(onClick = finish, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(17.dp)) { Text("Continue to model library →") }
         Text("No account required · Local inference · No cloud chat", color = muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
