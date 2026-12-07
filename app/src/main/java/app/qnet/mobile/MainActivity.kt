@@ -27,6 +27,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -339,6 +340,7 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
     var messages by remember { mutableStateOf(listOf<Message>()) }
     var generating by remember { mutableStateOf(false) }
     var activityLabel by remember { mutableStateOf("Preparing your prompt") }
+    var showActions by remember { mutableStateOf(false) }
     val pulse = rememberInfiniteTransition(label = "qnet-generation")
     val pulseAlpha by pulse.animateFloat(initialValue = .45f, targetValue = 1f, animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     val scope = rememberCoroutineScope()
@@ -394,9 +396,21 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
                     }
                 }
                 if (generating) item {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                        Box(Modifier.size(8.dp).background(accent.copy(alpha = pulseAlpha), CircleShape))
-                        Text(activityLabel, color = muted.copy(alpha = pulseAlpha), fontSize = 11.sp)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                            Box(Modifier.size(8.dp).background(accent.copy(alpha = pulseAlpha), CircleShape))
+                            Text(activityLabel, color = muted.copy(alpha = pulseAlpha), fontSize = 11.sp)
+                            Text(if (showActions) "Hide details" else "Details", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { showActions = !showActions })
+                        }
+                        AnimatedVisibility(visible = showActions, enter = fadeIn(tween(180)) + slideInVertically(initialOffsetY = { it / 4 })) {
+                            Panel(fg, glass) {
+                                Text("Current action", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(activityLabel, color = accent, fontSize = 11.sp)
+                                Text("Engine: llama.cpp · CPU inference", color = muted, fontSize = 10.sp)
+                                Text("Output: tokens are streamed into the chat as they are generated", color = muted, fontSize = 10.sp)
+                                Text("This panel shows execution status, not hidden private reasoning.", color = muted, fontSize = 9.sp)
+                            }
+                        }
                     }
                 }
             }
