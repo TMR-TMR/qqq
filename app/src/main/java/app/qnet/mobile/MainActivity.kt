@@ -508,12 +508,12 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                         }
                     }
                     if (generating) item {
-                        Row(Modifier.fillMaxWidth().padding(start = 37.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.size(6.dp).background(accent.copy(alpha = pulseAlpha), CircleShape))
-                            Text(activityLabel, color = muted.copy(alpha = pulseAlpha), fontSize = 11.sp)
-                            Text(if (showActions) "Hide" else "Details", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { showActions = !showActions })
-                        }
-                        item {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.padding(start = 37.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.size(6.dp).background(accent.copy(alpha = pulseAlpha), CircleShape))
+                                Text(activityLabel, color = muted.copy(alpha = pulseAlpha), fontSize = 11.sp)
+                                Text(if (showActions) "Hide" else "Details", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { showActions = !showActions })
+                            }
                             AnimatedVisibility(showActions, enter = fadeIn(tween(180)) + slideInVertically { it / 5 }) {
                                 Column(Modifier.padding(start = 37.dp).fillMaxWidth().background(glass.copy(alpha = .65f), RoundedCornerShape(16.dp)).padding(12.dp)) {
                                     Text("Current action · $activityLabel", color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
