@@ -213,7 +213,6 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
         .border(1.dp, Stroke, RoundedCornerShape(24.dp)).padding(17.dp), content = content)
 }
 
-@Composable
 private data class ChatMessage(val role: String, val text: String)
 
 @Composable
@@ -278,11 +277,11 @@ private fun ChatScreen(modelLoaded: Boolean, engineStatus: String) {
                         generating = true
                         scope.launch {
                             val prompt = updated.takeLast(8).joinToString("\n") {
-                                if (it.role == "You") "User: \${it.text}" else "Assistant: \${it.text}"
+                                if (it.role == "You") "User: ${it.text}" else "Assistant: ${it.text}"
                             } + "\nAssistant:"
                             val answer = withContext(Dispatchers.IO) {
                                 runCatching { NativeLlama.generate(prompt, 256, 0.7f) }
-                                    .getOrElse { "Inference error: \${it.message ?: "unknown error"}" }
+                                    .getOrElse { "Inference error: ${it.message ?: "unknown error"}" }
                             }
                             messages = messages + ChatMessage("Qnet", answer.ifBlank { "(No text generated.)" })
                             generating = false
@@ -334,7 +333,7 @@ private fun ModelsScreen(
                     GlassCard {
                         Text(model.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Spacer(Modifier.height(4.dp))
-                        Text("\${model.size}  •  GGUF file", color = Muted, fontSize = 11.sp)
+                        Text("${model.size}  •  GGUF file", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { onLoad(model) }, enabled = !loading, modifier = Modifier.weight(1f)) {
