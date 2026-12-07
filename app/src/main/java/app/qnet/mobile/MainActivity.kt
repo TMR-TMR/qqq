@@ -371,13 +371,13 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
     val scope = rememberCoroutineScope()
     fun send() {
         val q = draft.trim()
-        if (q.isEmpty() || !loaded || generating) return
+        if ((q.isEmpty() && attachments.none { it.isReadable }) || !loaded || generating) return
         draft = ""
         val docs = attachments.joinToString("\n\n") { doc ->
             if (doc.isReadable) "[Attached ${doc.type}: ${doc.name}]\n${doc.text}"
             else "[Attached ${doc.type}: ${doc.name}]\n${doc.warning}"
         }
-        val userText = if (docs.isBlank()) q else "$q\n\n$docs"
+        val userText = if (docs.isBlank()) q else (q.ifBlank { "Please analyze the attached document and summarize its contents." } + "\n\n" + docs)
         val history = messages + Message("You", userText)
         setMessages(history + Message("Qnet", ""))
         attachments = emptyList()
