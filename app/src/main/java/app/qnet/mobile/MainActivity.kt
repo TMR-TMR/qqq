@@ -124,6 +124,7 @@ private fun QnetApp(activity: ComponentActivity) {
     var setup by remember { mutableStateOf(!prefs.getBoolean("done", false)) }
     var page by remember { mutableStateOf("Chat") }
     var models by remember { mutableStateOf(readModels(activity)) }
+    var preferredModel by remember { mutableStateOf(prefs.getString("preferred_model_name", "Qwen2.5 1.5B Instruct") ?: "Qwen2.5 1.5B Instruct") }
     var theme by remember { mutableStateOf(runCatching { QTheme.valueOf(prefs.getString("theme", "SYSTEM")!!) }.getOrDefault(QTheme.SYSTEM)) }
     var profile by remember { mutableStateOf(runCatching { Profile.valueOf(prefs.getString("profile", "BALANCED")!!) }.getOrDefault(Profile.BALANCED)) }
     var threads by remember { mutableIntStateOf(prefs.getInt("threads", Runtime.getRuntime().availableProcessors().coerceAtMost(4).coerceAtLeast(1))) }
@@ -214,7 +215,8 @@ private fun QnetApp(activity: ComponentActivity) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(bg))) {
             if (theme == QTheme.LIQUID || theme == QTheme.SYSTEM) { Box(Modifier.align(Alignment.TopEnd).padding(top = 55.dp, end = 12.dp).size(220.dp).background(accent.copy(alpha = .20f), CircleShape).blur(80.dp)); Box(Modifier.align(Alignment.BottomStart).padding(bottom = 110.dp, start = 6.dp).size(180.dp).background(Color(0xFF62D9D0).copy(alpha = .12f), CircleShape).blur(75.dp)) }
             if (setup) {
-                SetupScreen(fg, muted, glass, accent, theme, profile, threads,
+                SetupScreen(fg, muted, glass, accent, theme, profile, threads, preferredModel,
+                    { preferredModel = it; prefs.edit().putString("preferred_model_name", it).apply() },
                     { theme = it; prefs.edit().putString("theme", it.name).apply() },
                     { profile = it; threads = when (it) {
                         Profile.SAVER -> (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
@@ -232,7 +234,9 @@ private fun QnetApp(activity: ComponentActivity) {
                             activity, conversation, { conversation = it },
                             loaded != null || npuReady, npuReady, engine, fg, muted, glass, accent,
                             models.firstOrNull { it.uri == prefs.getString("heavy_model_uri", null) }
-                                ?: models.firstOrNull { it.name.contains("1.5B", true) },
+                                ?: models.firstOrNull { it.name.contains(preferredModel, true) }
+                                ?: models.firstOrNull { it.name.contains("1.5B", true) }
+                                ?: models.firstOrNull(),
                             threads,
                             { page = "Settings" }
                         )
@@ -371,8 +375,8 @@ private fun Header(fg: Color, muted: Color, accent: Color, count: Int) {
 }
 
 @Composable
-private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, theme: QTheme, profile: Profile, threads: Int,
-    setTheme: (QTheme) -> Unit, setProfile: (Profile) -> Unit, setThreads: (Int) -> Unit, finish: () -> Unit) {
+private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, theme: QTheme, profile: Profile, threads: Int, preferredModel: String,
+    setPreferredModel: (String) -> Unit, setTheme: (QTheme) -> Unit, setProfile: (Profile) -> Unit, setThreads: (Int) -> Unit, finish: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(21.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.height(12.dp))
         val introMotion = rememberInfiniteTransition(label = "intro-glow")
@@ -398,7 +402,23 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
             Text("CPU threads: $threads", color = fg, fontSize = 11.sp)
             Slider(threads.toFloat(), { setThreads(it.toInt().coerceAtLeast(1)) }, valueRange = 1f..Runtime.getRuntime().availableProcessors().coerceAtLeast(1).toFloat())
         }
-        Panel(fg, glass) { Text("Models built in", color = fg, fontWeight = FontWeight.SemiBold); Text("Qnet includes a starter catalog. Download GGUF models from inside the app, or import your own.", color = muted, fontSize = 11.sp, lineHeight = 16.sp) }
+        Panel(fg, glass) {
+            Text("Choose your main chat model", color = fg, fontWeight = FontWeight.SemiBold)
+            Text("The lightweight Qwen3 NPU dispatcher handles simple requests. This is the stronger model Qnet will load only when a task needs deeper reasoning or document analysis.", color = muted, fontSize = 10.sp, lineHeight = 15.sp)
+            modelCatalog.forEach { model ->
+                Row(Modifier.fillMaxWidth().clickable { setPreferredModel(model.name) }, verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(preferredModel == model.name, { setPreferredModel(model.name) })
+                    Column {
+                        Text(model.name, color = fg, fontSize = 11.sp)
+                        Text(model.size, color = muted, fontSize = 9.sp)
+                    }
+                }
+            }
+        }
+        Panel(fg, glass) {
+            Text("Automatic task dispatcher", color = fg, fontWeight = FontWeight.SemiBold)
+            Text("Qwen3 0.6B · Q4_0 · Qualcomm Hexagon NPU. Download it once from Models; Qnet uses it for short answers and task routing.", color = accent, fontSize = 10.sp, lineHeight = 15.sp)
+        }
         Button(onClick = finish, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(17.dp)) { Text("Continue to model library →") }
         Text("Choose your look and performance profile", color = muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
