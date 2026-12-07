@@ -610,7 +610,7 @@ private fun DeviceScreen(activity: ComponentActivity, fg: Color, muted: Color, g
         "Total RAM" to "%.1f GB".format(mem.totalMem / 1073741824.0), "Free RAM" to "%.1f GB".format(mem.availMem / 1073741824.0),
         "Battery temperature" to if (temp >= 0) "%.1f °C".format(temp / 10f) else "Unavailable", "Android thermal status" to thermalName,
         "GPU" to "Not yet probed; GPU backend not connected",
-        "NPU / DSP" to if (Build.HARDWARE.contains("qcom", true) || soc.contains("SM", true)) "Qualcomm platform hint; QNN/HTP runtime not connected" else "Not identified; backend not connected",
+        "NPU / DSP" to when { soc.contains("SM8850", true) -> "Snapdragon 8 Elite Gen 5 · Hexagon v81 · GenieX NPU backend integrated"; soc.contains("SM8750", true) -> "Snapdragon 8 Elite · Hexagon v79 · GenieX NPU backend integrated"; Build.HARDWARE.contains("qcom", true) || soc.contains("SM", true) -> "Qualcomm platform detected; NPU availability depends on the device runtime"; else -> "Not identified" },
         "Process ID" to Process.myPid().toString()
     )
     Column(Modifier.fillMaxSize()) {
@@ -639,7 +639,7 @@ private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: 
                 Text("This limits parallel CPU work; Qnet cannot overclock or directly set CPU/NPU frequencies.", color = muted, fontSize = 10.sp)
             } }
             item { Panel(fg, glass) { Text("Thermal protection", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current Android thermal state: $tempStatus", color = accent, fontSize = 11.sp); Text("Thermal telemetry is read from Android. Automatic throttling/pause policies are a future step.", color = muted, fontSize = 10.sp) } }
-            item { Panel(fg, glass) { Text("Acceleration", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current engine: llama.cpp CPU only. This build does not load Qualcomm QNN/HTP libraries yet. The SM8850 / Hexagon v81 platform is supported by Qualcomm's current AI stack, but Qnet still needs a compatible runtime integration and device validation.", color = muted, fontSize = 11.sp, lineHeight = 17.sp) } }
+            item { Panel(fg, glass) { Text("Acceleration", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Qnet now includes Qualcomm GenieX 0.10.0. On supported Snapdragon devices, the dedicated Qwen3 0.6B Q4_0 profile runs through the llama.cpp Hexagon backend on the NPU. Existing imported GGUF models still use the CPU backend until they are loaded through GenieX. Real-device validation is still required.", color = muted, fontSize = 11.sp, lineHeight = 17.sp) } }
             item { Panel(fg, glass) { Text("Qnet 0.6.0 · development", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("First-run setup · In-app model catalog · New chat layout · Theme and compute controls", color = muted, fontSize = 10.sp) } }
         }
     }
