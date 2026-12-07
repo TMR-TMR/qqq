@@ -86,7 +86,11 @@ private val modelCatalog = listOf(
     Catalog("Qwen2.5 1.5B Instruct", "≈ 1.1 GB · Q4_K_M", "A stronger compact model for everyday local chat.",
         "https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf", "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf"),
     Catalog("Qwen2.5 3B Instruct", "≈ 2.0 GB · Q4_K_M", "More capable, but requires more free RAM.",
-        "https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf", "Qwen2.5-3B-Instruct-Q4_K_M.gguf")
+        "https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf", "Qwen2.5-3B-Instruct-Q4_K_M.gguf"),
+    Catalog("Llama 3.2 1B Instruct", "≈ 808 MB · Q4_K_M", "Compact multilingual assistant from the Llama family.",
+        "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf", "Llama-3.2-1B-Instruct-Q4_K_M.gguf"),
+    Catalog("SmolLM2 1.7B Instruct", "≈ 1.06 GB · Q4_K_M", "Compact instruction model for quick local tasks.",
+        "https://huggingface.co/bartowski/SmolLM2-1.7B-Instruct-GGUF/resolve/main/SmolLM2-1.7B-Instruct-Q4_K_M.gguf", "SmolLM2-1.7B-Instruct-Q4_K_M.gguf")
 )
 
 class MainActivity : ComponentActivity() {
