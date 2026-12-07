@@ -78,26 +78,30 @@ object GenieXRuntime {
         val paths = ModelManagerWrapper.getPaths(modelName)
             ?: throw IllegalStateException("Model is not downloaded: $modelName")
         llm?.close()
-        llm = LlmWrapper.builder()
-            .llmCreateInput(
-                LlmCreateInput(
-                    model_path = paths.model_path,
-                    config = ModelConfig(
-                        nCtx = 1024,
-                        nThreads = 4,
-                        nThreadsBatch = 4,
-                        nBatch = 256,
-                        nUBatch = 128,
-                        nGpuLayers = -1
-                    ),
-                    // This is a GGUF model: select the documented llama.cpp plugin explicitly.
-                    // Do not trust model-manager metadata that may contain an invalid plugin id.
-                    runtime_id = "llama_cpp",
-                    compute_unit = "npu"
-                )
-            )
-            .build()
-            .getOrThrow()
+        val input = LlmCreateInput(
+            model_path = paths.model_path,
+            config = ModelConfig(
+                nCtx = 1024,
+                nThreads = 4,
+                nThreadsBatch = 4,
+                nBatch = 256,
+                nUBatch = 128,
+                nGpuLayers = -1
+            ),
+            // ModelPaths.runtime_id is authoritative in GenieX. The GGUF
+            // model manager resolves this to llama_cpp; null compute_unit
+            // uses the SDK's default Snapdragon NPU path.
+            runtime_id = paths.runtime_id,
+            compute_unit = paths.compute_unit
+        )
+        llm = runCatching { LlmWrapper.builder().llmCreateInput(input).build().getOrThrow() }
+            .recoverCatching { first ->
+                // Some GenieX model-manager releases leave runtime_id unset or stale.
+                // Retry automatic plugin selection, preserving the model path and NPU default.
+                LlmWrapper.builder().llmCreateInput(
+                    input.copy(runtime_id = null, compute_unit = null)
+                ).build().getOrThrow()
+            }.getOrThrow()
     }
 
     suspend fun generate(messages: List<Pair<String, String>>, onToken: (String) -> Unit): String {
