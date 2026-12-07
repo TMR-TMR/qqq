@@ -238,6 +238,14 @@ private fun QnetApp(activity: ComponentActivity) {
                                 ?: models.firstOrNull { it.name.contains("1.5B", true) }
                                 ?: models.firstOrNull(),
                             threads,
+                            { ready, status ->
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    npuReady = ready
+                                    npuStatus = status
+                                    engine = status
+                                    if (!ready) prefs.edit().putBoolean("npu_model_active", false).apply()
+                                }
+                            },
                             { page = "Settings" }
                         )
                         "Models" -> ModelsScreen(activity, models, note, engine, busy, dlName, dlProgress, dlText, fg, muted, glass, accent,
@@ -425,7 +433,7 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
 }
 
 @Composable
-private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, setMessages: (List<Message>) -> Unit, loaded: Boolean, useNpu: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, heavyModel: Model?, threads: Int, openSettings: () -> Unit) {
+private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, setMessages: (List<Message>) -> Unit, loaded: Boolean, useNpu: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, heavyModel: Model?, threads: Int, onNpuState: (Boolean, String) -> Unit, openSettings: () -> Unit) {
     var draft by remember { mutableStateOf("") }
     var attachments by remember { mutableStateOf(listOf<QnetDocument>()) }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -518,7 +526,15 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                                     } finally {
                                         NativeLlama.nativeUnload()
                                         updateStatus("Restoring the lightweight NPU dispatcher")
-                                        GenieXRuntime.loadNpuModel(activity, GenieXRuntime.DEFAULT_MODEL)
+                                        val restored = runCatching {
+                                            GenieXRuntime.loadNpuModel(activity, GenieXRuntime.DEFAULT_MODEL)
+                                        }
+                                        if (restored.isSuccess) {
+                                            onNpuState(true, "Qwen3 0.6B · Hexagon NPU ready")
+                                        } else {
+                                            onNpuState(false, "NPU dispatcher restore failed: ${restored.exceptionOrNull()?.message}")
+                                            throw IllegalStateException("The specialist model finished, but the NPU dispatcher could not be restored.")
+                                        }
                                     }
                                 }
                             }
