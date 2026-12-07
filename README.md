@@ -2,14 +2,14 @@
 
 Qnet is an Android-first local-AI workspace focused on on-device inference, transparent hardware capability reporting, and a polished Liquid Glass-inspired interface.
 
-## Current development build: 0.9.0
+## Current development build: 0.10.0
 
 | Area | Status |
 |---|---|
 | First-launch setup | Animated onboarding with appearance and compute preferences |
 | Appearance | System light/dark mode plus Liquid Glass, Material You, Qnet Dark and Clean Light |
 | Chat UI | ChatGPT-inspired borderless assistant messages, rounded user bubbles, bottom composer, streaming cursor and animated composer growth |
-| Document attachments | TXT, Markdown, CSV, JSON, XML, HTML and DOCX extraction; long files are summarized section-by-section before specialist analysis |
+| Document attachments | TXT, Markdown, CSV, JSON, XML, HTML, RTF, PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP text extraction; long files are summarized section-by-section before specialist analysis |
 | Chat settings | Quick settings shortcut in the chat header |
 | Model catalog | Qwen2.5, Llama 3.2 1B and SmolLM2 GGUF text models; first-run selection of the preferred specialist model |
 | User model import | GGUF header validation and persistent library |
@@ -54,7 +54,7 @@ Image, video and music generation still require dedicated inference runtimes and
 
 - The updated build still requires validation on a physical phone, including actual generation time and memory use on the target device.
 - Not every GGUF chat template is supported by the pinned llama.cpp version.
-- PDF text extraction/OCR, image/audio/video generation, audio/video understanding, stop-generation cancellation, persistent multi-chat history, resumable downloads, automatic thermal throttling, and Adreno GPU chat are not implemented.
+- PDF OCR for scanned pages, legacy binary Office formats, image/audio/video generation, audio/video understanding, stop-generation cancellation, persistent multi-chat history, resumable downloads, automatic thermal throttling, and Adreno GPU chat are not implemented.
 - Large models can exhaust available RAM or storage.
 - The generated Qnet glass-orbit chat icon is included as the launcher artwork. The previously mentioned `qnet_fullsize_q.svg` source file has not been supplied.
 
@@ -68,6 +68,12 @@ Package: `app.qnet.mobile`
 
 Qnet integrates the Qualcomm GenieX Android SDK (`com.qualcomm.qti:geniex-android:0.10.0`). The app can download the Qwen3 0.6B Q4_0 GGUF model from Hugging Face through GenieX. ModelPaths metadata is used to select the plugin and compute unit; an automatic plugin-selection retry is attempted if metadata is stale. The legacy imported-GGUF loader remains available as CPU fallback. The SDK supports Snapdragon 8 Elite Gen 5 (SM8850); the app's NPU runtime has not yet been validated on the physical OPPO handset.
 
+
+## Qnet 0.10.0 changes
+
+- Added on-device PDF text extraction using PDFBox-Android.
+- Added local text extraction for DOCX, XLSX, PPTX, ODT, ODS and ODP containers, plus basic RTF parsing. Files are read on-device; no document content is sent to a cloud conversion service.
+- Added a 40 MB input-file guard and extraction limits. Scanned PDF OCR, password-protected PDFs and legacy binary DOC/XLS/PPT are not supported yet.
 
 ## Qnet 0.9.0 changes
 
