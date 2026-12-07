@@ -122,7 +122,7 @@ private fun QnetApp(activity: ComponentActivity) {
     var models by remember { mutableStateOf(readModels(activity)) }
     var theme by remember { mutableStateOf(runCatching { QTheme.valueOf(prefs.getString("theme", "SYSTEM")!!) }.getOrDefault(QTheme.SYSTEM)) }
     var profile by remember { mutableStateOf(runCatching { Profile.valueOf(prefs.getString("profile", "BALANCED")!!) }.getOrDefault(Profile.BALANCED)) }
-    var threads by remember { mutableIntStateOf(prefs.getInt("threads", Runtime.getRuntime().availableProcessors().coerceIn(1, 8))) }
+    var threads by remember { mutableIntStateOf(prefs.getInt("threads", Runtime.getRuntime().availableProcessors().coerceAtMost(4).coerceAtLeast(1))) }
     var note by remember { mutableStateOf("Choose a model below or import a GGUF file.") }
     var engine by remember { mutableStateOf("No model loaded") }
     var loaded by remember { mutableStateOf<String?>(null) }
@@ -388,7 +388,7 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
             activityLabel = "Generating response"
             val answer = withContext(Dispatchers.IO) {
                 runCatching {
-                    NativeLlama.generateStreaming(prompt, 128, .7f, TokenListener { partial ->
+                    NativeLlama.generateStreaming(prompt, 96, .7f, TokenListener { partial ->
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
                             setMessages(history + Message("Qnet", partial))
                         }
