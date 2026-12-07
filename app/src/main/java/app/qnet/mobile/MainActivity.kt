@@ -606,7 +606,30 @@ private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note:
                     modifier = Modifier.background(if (category == item) accent else glass, CircleShape).clickable { category = item }.padding(horizontal = 14.dp, vertical = 9.dp))
             }
         }
-        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search catalog…", color = muted) }, singleLine = true, enabled = category == "Text", textStyle = androidx.compose.ui.text.TextStyle(color = fg, fontSize = 14.sp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = fg, unfocusedTextColor = fg, focusedBorderColor = accent, unfocusedBorderColor = muted.copy(alpha = .55f), cursorColor = accent, focusedPlaceholderColor = muted, unfocusedPlaceholderColor = muted))
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 5.dp)
+                .background(glass.copy(alpha = .72f), RoundedCornerShape(18.dp))
+                .border(1.dp, fg.copy(alpha = .10f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("⌕", color = muted, fontSize = 20.sp)
+            Spacer(Modifier.width(9.dp))
+            androidx.compose.foundation.text.BasicTextField(
+                value = search, onValueChange = { search = it },
+                modifier = Modifier.weight(1f),
+                enabled = category == "Text", singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = fg, fontSize = 14.sp),
+                cursorBrush = Brush.verticalGradient(listOf(accent, accent)),
+                decorationBox = { inner ->
+                    Box {
+                        if (search.isEmpty()) Text("Search models", color = muted, fontSize = 14.sp)
+                        inner()
+                    }
+                }
+            )
+            if (search.isNotEmpty()) Text("×", color = muted, modifier = Modifier.clickable { search = "" }.padding(start = 8.dp))
+        }
         Spacer(Modifier.height(7.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (category == "Text") {
