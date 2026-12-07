@@ -2,43 +2,50 @@
 
 Qnet is an Android-first local-AI application focused on on-device inference, transparent hardware capability reporting, and privacy.
 
-## Current development build: 0.3.0
+## Current development build: 0.4.0
 
-This build introduces the first native inference integration based on upstream llama.cpp v1.1.1, built from source for Android ARM64.
+This release reshapes the app into a first-run experience with a built-in model catalog, an updated chat UI, appearance themes, and device/performance settings.
 
 | Area | Status |
 |---|---|
-| Dark glass-style UI and navigation | Implemented |
-| Device profile using public Android APIs | Initial implementation |
-| GGUF import, header validation, persistent library | Implemented |
-| Native llama.cpp integration | Added; CI compilation and device runtime validation pending |
-| GGUF model loading | Implemented in native bridge; device/model validation pending |
-| Local text generation | Implemented in native bridge and chat UI; device/model validation pending |
-| GPU / NPU inference | Not implemented; current native configuration explicitly uses CPU |
+| First-launch setup | Implemented: appearance and compute preferences, then model library |
+| Built-in model catalog | Initial curated GGUF catalog with Android DownloadManager in-app flow |
+| User model import | GGUF header check and persistent library |
+| Chat UI | ChatGPT-inspired conversation layout with local CPU inference |
+| Themes | Liquid Glass, Material You-inspired, Qnet Dark, Clean Light |
+| Device diagnostics | SoC/build, ABI, CPU cores, RAM, battery temperature and Android thermal status |
+| Compute controls | CPU thread limit and saver/balanced/performance profiles |
+| Native inference | llama.cpp v1.1.1, Android ARM64, CPU-only baseline |
+| GPU / NPU inference | Not implemented; no acceleration is claimed |
+| Qualcomm QNN / HTP | Not implemented |
 | Android assistant role | Not implemented |
-| Automated APK and source ZIP releases | Implemented |
+| APK and source ZIP releases | GitHub Actions workflow |
 
-## Inference notes
+## Model catalog and network use
 
-- The native dependency is pinned to llama.cpp tag `v1.1.1`.
-- The first backend targets `arm64-v8a` and explicitly sets `n_gpu_layers = 0`; it is a CPU baseline.
-- The initial context window is 2048 tokens and generation is capped at 256 tokens in the chat UI.
-- Large models require sufficient free RAM and internal storage. Loading may fail or be terminated by Android on memory-constrained devices.
-- The app copies an imported model into its private app storage before passing a filesystem path to the native runtime.
-- The native bridge is not yet validated on a physical Android device. Successful CI compilation does not by itself prove that every GGUF architecture or model will run correctly.
+The initial catalog offers selected Qwen2.5 GGUF quantizations hosted on public Hugging Face repositories. Downloads are initiated inside Qnet using Android DownloadManager; the app does not open a browser. The downloaded files are added to the local library and can then be loaded into the native engine.
+
+Internet access is used only for model downloads and related transfer metadata. Chat prompts and inference remain on-device. Catalog entries and approximate sizes are an initial curated list, not a guarantee that every remote file will always be available. The app should show Android download failures rather than silently pretending a model was downloaded.
+
+Users can also import their own GGUF files through Android's document picker.
+
+## Compute and thermal behavior
+
+The CPU thread setting controls the number of threads passed to llama.cpp when a model is loaded. It does not overclock the phone or directly control CPU, GPU, or NPU frequencies. Device diagnostics read public Android information, including thermal status where exposed by the OS.
+
+The current inference backend is explicitly CPU-only. GPU and Qualcomm Hexagon/QNN/HTP acceleration are not connected. A SoC name or hardware string is only a hardware hint, not proof of a usable NPU runtime.
+
+## Important limitations
+
+- Device runtime validation is still required on physical phones and for each model architecture/quantization.
+- Chat currently uses a basic text prompt, not model-specific chat templates.
+- Token streaming, stop-generation cancellation, multi-chat persistence, model resume-download controls, automatic thermal throttling, and detailed GPU/NPU capability probing are not implemented yet.
+- Model downloads use Android DownloadManager; downloads may continue in Android's download service and are subject to network and storage availability.
+- Large models can exhaust available RAM or storage.
+- The original `qnet_fullsize_q.svg` launcher asset has not yet been added.
 
 ## Build
 
-Open the repository in Android Studio and allow Gradle sync. The build requires Android SDK 35, NDK 27.2.12479018, CMake 3.22.1, and Java 17. Gradle configures CMake, which fetches the pinned llama.cpp source.
+Open the repository in Android Studio and allow Gradle sync. Build requirements: Android SDK 35, NDK 27.2.12479018, CMake 3.22.1, and Java 17.
 
-GitHub Actions builds a debug APK and exports the complete source ZIP. Pushes to `main` publish a GitHub prerelease with both files.
-
-## Package
-
-`app.qnet.mobile`
-
-## Not yet implemented
-
-GPU/NPU offload, Qualcomm QNN/HTP backend, advanced model compatibility checks, streamed token callbacks, cancellation, model management/cleanup, performance profiles, and Android assistant role.
-
-The original `qnet_fullsize_q.svg` launcher asset has not yet been added. The repository currently uses the default Android launcher icon.
+Package: `app.qnet.mobile`
