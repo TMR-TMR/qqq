@@ -2,24 +2,24 @@
 
 Qnet is an Android-first local-AI workspace focused on on-device inference, transparent hardware capability reporting, and a polished Liquid Glass-inspired interface.
 
-## Current development build: 0.8.0
+## Current development build: 0.9.0
 
 | Area | Status |
 |---|---|
 | First-launch setup | Animated onboarding with appearance and compute preferences |
 | Appearance | System light/dark mode plus Liquid Glass, Material You, Qnet Dark and Clean Light |
 | Chat UI | ChatGPT-inspired borderless assistant messages, rounded user bubbles, bottom composer, streaming cursor and animated composer growth |
-| Document attachments | TXT, Markdown, CSV, JSON, XML, HTML and DOCX text extraction directly from the chat composer |
+| Document attachments | TXT, Markdown, CSV, JSON, XML, HTML and DOCX extraction; long files are summarized section-by-section before specialist analysis |
 | Chat settings | Quick settings shortcut in the chat header |
-| Model catalog | Qwen2.5, Llama 3.2 1B and SmolLM2 GGUF text models |
+| Model catalog | Qwen2.5, Llama 3.2 1B and SmolLM2 GGUF text models; first-run selection of the preferred specialist model |
 | User model import | GGUF header validation and persistent library |
 | Model restore | Remembers the last loaded model and attempts to restore it at the next launch |
 | Model file handling | Supports both Android document-provider content URIs and downloaded file URIs |
-| Native inference | llama.cpp v1.1.1 CPU fallback plus Qualcomm GenieX 0.10.0 Hexagon NPU backend (GGUF runtime explicitly selects `llama_cpp`) |
-| Qualcomm NPU | In-app GenieX install/download of Qwen3 0.6B GGUF Q4_0; explicit NPU compute selection on supported Snapdragon devices |
+| Native inference | llama.cpp v1.1.1 CPU fallback plus Qualcomm GenieX 0.10.0; NPU uses authoritative model-manager runtime metadata with automatic plugin-selection fallback |
+| Qualcomm NPU | GenieX Qwen3 0.6B GGUF Q4_0 dispatcher; NPU model download is integrated into the model catalog; automatic NPU device default when metadata leaves compute unit unset |
 | Device diagnostics | SoC/build, ABI, CPU cores, RAM, battery temperature and Android thermal status |
 | Compute controls | CPU thread limit and saver/balanced/performance profiles |
-| Image generation | Model/runtime reference links are available in the Image category; Qnet diffusion runtime is not integrated yet |
+| Image generation | Task dispatcher recognizes image requests and prepares specialist prompts; diffusion runtime is not integrated yet |
 | Documents | Text models can draft content; DOCX/PDF export workflows are not integrated yet |
 | GPU inference | GenieX supports Adreno GPU, but Qnet currently exposes the CPU and NPU chat profiles |
 | Qualcomm QNN / HTP | GenieX bundles the Hexagon backend; the NPU profile still needs physical-device validation |
@@ -38,7 +38,7 @@ Generation is performed on a background dispatcher so the UI remains responsive.
 
 The expandable activity panel reports high-level execution status such as prompt preparation and token generation. It does not expose hidden chain-of-thought or private internal reasoning.
 
-The legacy GGUF loader remains CPU-only and defaults to at most four inference worker threads, a 1,024-token context, and a 256-token batch. A separate Qualcomm GenieX 0.10.0 backend downloads `unsloth/Qwen3-0.6B-GGUF` at Q4_0, explicitly selects the `llama_cpp` runtime plugin, and requests Hexagon NPU execution (`compute_unit=npu`). GenieX also reports TTFT and decoding speed. Actual speed and successful HTP initialization must be checked on the target OPPO device. Generation speed depends on model size, quantization, thermal state, and available RAM. The current chat history is held in memory and is not yet persisted as separate conversations. Stop-generation cancellation is not implemented yet.
+The legacy GGUF loader remains CPU-only and defaults to at most four inference worker threads, a 1,024-token context, and a 256-token batch. Qualcomm GenieX downloads `unsloth/Qwen3-0.6B-GGUF` at Q4_0 for the lightweight NPU dispatcher. ModelPaths.runtime_id and ModelPaths.compute_unit are used as authoritative metadata; if the model manager returns stale plugin metadata, Qnet retries GenieX automatic plugin selection and its default Snapdragon NPU device. GenieX also reports TTFT and decoding speed. Actual speed and successful HTP initialization must be checked on the target OPPO device. Generation speed depends on model size, quantization, thermal state, and available RAM. The current chat history is held in memory and is not yet persisted as separate conversations. Stop-generation cancellation is not implemented yet.
 
 ## Appearance and device behavior
 
@@ -56,7 +56,7 @@ Image, video and music generation still require dedicated inference runtimes and
 - Not every GGUF chat template is supported by the pinned llama.cpp version.
 - PDF text extraction/OCR, image/audio/video generation, audio/video understanding, stop-generation cancellation, persistent multi-chat history, resumable downloads, automatic thermal throttling, and Adreno GPU chat are not implemented.
 - Large models can exhaust available RAM or storage.
-- The original `qnet_fullsize_q.svg` launcher asset has not yet been added.
+- The generated Qnet glass-orbit chat icon is included as the launcher artwork. The previously mentioned `qnet_fullsize_q.svg` source file has not been supplied.
 
 ## Build
 
@@ -66,10 +66,10 @@ Package: `app.qnet.mobile`
 
 ## Qualcomm NPU
 
-Qnet integrates the Qualcomm GenieX Android SDK (`com.qualcomm.qti:geniex-android:0.10.0`). The app can download the Qwen3 0.6B Q4_0 GGUF model from Hugging Face through GenieX and request `compute_unit = npu` on its Hexagon backend. The legacy imported-GGUF loader remains available as CPU fallback. The SDK supports Snapdragon 8 Elite Gen 5 (SM8850); the app's NPU runtime has not yet been validated on the physical OPPO handset.
+Qnet integrates the Qualcomm GenieX Android SDK (`com.qualcomm.qti:geniex-android:0.10.0`). The app can download the Qwen3 0.6B Q4_0 GGUF model from Hugging Face through GenieX. ModelPaths metadata is used to select the plugin and compute unit; an automatic plugin-selection retry is attempted if metadata is stale. The legacy imported-GGUF loader remains available as CPU fallback. The SDK supports Snapdragon 8 Elite Gen 5 (SM8850); the app's NPU runtime has not yet been validated on the physical OPPO handset.
 
 
-## Qnet 0.8.0 changes
+## Qnet 0.9.0 changes
 
 - Reworked the chat layout: assistant output is unboxed, user messages use compact rounded bubbles, and the composer is a single rounded bottom input surface with a plus attachment action and animated height changes.
 - Streaming output now uses an animated cursor and smoother content-size transitions.
@@ -78,3 +78,12 @@ Qnet integrates the Qualcomm GenieX Android SDK (`com.qualcomm.qti:geniex-androi
 - Added direct references to Qualcomm's Stable Diffusion model card and the LDv1 Android Snapdragon-NPU image-generation project in the Image category. These are external references, not a claim that Qnet's own diffusion pipeline is integrated.
 
 Qualcomm documents `llama_cpp` as the GGUF runtime and `npu` as the Hexagon compute unit. Its Android API examples use the same runtime selection pattern. See [GenieX Android API reference](https://github.com/qualcomm/GenieX/blob/main/docs/en/run/android/api-reference.mdx).
+
+
+- Added the generated Qnet launcher icon to Android resources and used it in the first-run and app headers.
+- First-run setup now lets the user choose a preferred specialist text model.
+- Added a lightweight Qwen3 NPU task dispatcher: simple questions can be answered directly; complex requests and documents are handed off to the selected specialist model.
+- The specialist model is loaded only for the task, then Qnet attempts to restore the lightweight NPU dispatcher.
+- Added section-based map/reduce summarization for long text/DOCX attachments before specialist analysis, avoiding the previous strategy of stuffing the entire document into a small context window.
+- The dispatcher classifies image/video/music requests and prepares specialist instructions. Those media generation runtimes remain explicitly marked as not integrated; no fake generation result is shown.
+- GenieX now uses ModelPaths.runtime_id / ModelPaths.compute_unit and retries SDK automatic plugin selection if the model-manager metadata fails. The Invalid plugin issue still requires physical-device confirmation.
