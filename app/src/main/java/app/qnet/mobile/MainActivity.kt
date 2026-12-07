@@ -314,10 +314,21 @@ private fun Header(fg: Color, muted: Color, accent: Color, count: Int) {
 private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, theme: QTheme, profile: Profile, threads: Int,
     setTheme: (QTheme) -> Unit, setProfile: (Profile) -> Unit, setThreads: (Int) -> Unit, finish: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(21.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Spacer(Modifier.height(20.dp))
-        Text("Q", color = accent, fontSize = 52.sp, fontWeight = FontWeight.Black)
-        Text("Welcome to Qnet", color = fg, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-        Text("A personal AI workspace that lives on your device.", color = muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Spacer(Modifier.height(12.dp))
+        val introMotion = rememberInfiniteTransition(label = "intro-glow")
+        val introAlpha by introMotion.animateFloat(initialValue = .78f, targetValue = 1f, animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "intro-alpha")
+        Box(
+            Modifier.size(82.dp)
+                .background(Brush.linearGradient(listOf(accent.copy(alpha = introAlpha), Color(0xFF61D8CF))), RoundedCornerShape(27.dp))
+                .border(1.dp, Color.White.copy(alpha = .45f), RoundedCornerShape(27.dp)),
+            contentAlignment = Alignment.Center
+        ) { Text("Q", color = Color(0xFF101827), fontSize = 46.sp, fontWeight = FontWeight.Black) }
+        Text("Welcome to Qnet", color = fg, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("Your AI workspace, shaped around your device.", color = muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Box(Modifier.size(6.dp).background(Color(0xFF53CFA7), CircleShape))
+            Text("ON-DEVICE AI · FIRST-TIME SETUP", color = muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+        }
         Panel(fg, glass) {
             Text("Choose your appearance", color = fg, fontWeight = FontWeight.SemiBold)
             QTheme.values().forEach { t -> Row(Modifier.fillMaxWidth().clickable { setTheme(t) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(theme == t, { setTheme(t) }); Column { Text(t.label, color = fg, fontSize = 12.sp); if (t == QTheme.SYSTEM) Text("Follows Android appearance", color = muted, fontSize = 9.sp) } } }
