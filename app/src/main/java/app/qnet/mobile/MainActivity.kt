@@ -126,6 +126,7 @@ private fun QnetApp(activity: ComponentActivity) {
     var note by remember { mutableStateOf("Choose a model below or import a GGUF file.") }
     var engine by remember { mutableStateOf("No model loaded") }
     var loaded by remember { mutableStateOf<String?>(null) }
+    var conversation by remember { mutableStateOf(listOf<Message>()) }
     var busy by remember { mutableStateOf(false) }
     var dlId by remember { mutableStateOf<Long?>(null) }
     var dlName by remember { mutableStateOf<String?>(null) }
@@ -207,7 +208,7 @@ private fun QnetApp(activity: ComponentActivity) {
                     Header(fg, muted, accent, models.size)
                     Spacer(Modifier.height(10.dp))
                     when (page) {
-                        "Chat" -> ChatScreen(loaded != null, engine, fg, muted, glass, accent, { page = "Settings" })
+                        "Chat" -> ChatScreen(conversation, { conversation = it }, loaded != null, engine, fg, muted, glass, accent, { page = "Settings" })
                         "Models" -> ModelsScreen(activity, models, note, engine, busy, dlName, dlProgress, dlText, fg, muted, glass, accent,
                             { picker.launch(arrayOf("*/*")) },
                             { item ->
@@ -348,9 +349,8 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
 }
 
 @Composable
-private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, openSettings: () -> Unit) {
+private fun ChatScreen(messages: List<Message>, setMessages: (List<Message>) -> Unit, loaded: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, openSettings: () -> Unit) {
     var draft by remember { mutableStateOf("") }
-    var messages by remember { mutableStateOf(listOf<Message>()) }
     var generating by remember { mutableStateOf(false) }
     var activityLabel by remember { mutableStateOf("Preparing your prompt") }
     var showActions by remember { mutableStateOf(false) }
@@ -366,7 +366,7 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
         if (q.isEmpty() || !loaded || generating) return
         draft = ""
         val history = messages + Message("You", q)
-        messages = history + Message("Qnet", "")
+        setMessages(history + Message("Qnet", ""))
         generating = true
         activityLabel = "Preparing your prompt"
         scope.launch {
@@ -376,12 +376,12 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
                 runCatching {
                     NativeLlama.generateStreaming(prompt, 128, .7f, TokenListener { partial ->
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            messages = messages.dropLast(1) + Message("Qnet", partial)
+                            setMessages(history + Message("Qnet", partial))
                         }
                     })
                 }.getOrElse { "Generation error: " + (it.message ?: it.javaClass.simpleName) }
             }
-            messages = messages.dropLast(1) + Message("Qnet", answer.ifBlank { "(The model returned no text. Try a smaller model or fewer CPU threads.)" })
+            setMessages(history + Message("Qnet", answer.ifBlank { "(The model returned no text. Try a smaller model or fewer CPU threads.)" })
             generating = false
             activityLabel = "Ready"
         }
@@ -392,7 +392,7 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
                 Text("New chat", color = fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text(if (loaded) engine else "Select a model to begin", color = muted, fontSize = 10.sp, maxLines = 1)
             }
-            Text("＋", color = fg, fontSize = 21.sp, modifier = Modifier.clickable { messages = emptyList() }.background(glass, CircleShape).padding(horizontal = 13.dp, vertical = 8.dp))
+            Text("＋", color = fg, fontSize = 21.sp, modifier = Modifier.clickable { setMessages(emptyList()) }.background(glass, CircleShape).padding(horizontal = 13.dp, vertical = 8.dp))
             Spacer(Modifier.width(7.dp))
             Text("⚙", color = fg, fontSize = 19.sp, modifier = Modifier.clickable(onClick = openSettings).background(glass, CircleShape).padding(horizontal = 12.dp, vertical = 9.dp))
         }
