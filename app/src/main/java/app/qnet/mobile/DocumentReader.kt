@@ -130,7 +130,7 @@ object DocumentReader {
                     val include = wanted.isEmpty() || entry.name in wanted ||
                         entry.name.startsWith("xl/worksheets/sheet") || entry.name.startsWith("ppt/slides/slide")
                     if (!entry.isDirectory && include && entry.name.endsWith(".xml")) {
-                        result[entry.name] = zip.bufferedReader(Charsets.UTF_8).readText()
+                        result[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
                         if (result.values.sumOf { it.length } > MAX_CHARS * 4) {
                             throw IllegalArgumentException("Office document expands beyond the extraction safety limit.")
                         }
