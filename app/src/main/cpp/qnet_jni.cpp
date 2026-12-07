@@ -113,11 +113,14 @@ Java_app_qnet_mobile_NativeLlama_nativeGenerateStreaming(JNIEnv * env, jobject, 
     // Use the chat template embedded in the GGUF metadata (ChatML, Llama 3, etc.).
     const char * chat_template = llama_model_chat_template(g_model, nullptr);
     if (chat_template) {
-        llama_chat_message message = { "user", input.c_str() };
-        const int32_t needed = llama_chat_apply_template(chat_template, &message, 1, true, nullptr, 0);
+        llama_chat_message messages[2] = {
+            { "system", "You are Qnet, a helpful assistant. Respond in the language used by the user." },
+            { "user", input.c_str() }
+        };
+        const int32_t needed = llama_chat_apply_template(chat_template, messages, 2, true, nullptr, 0);
         if (needed > 0) {
             std::vector<char> formatted(static_cast<size_t>(needed) + 1);
-            const int32_t written = llama_chat_apply_template(chat_template, &message, 1, true, formatted.data(), static_cast<int32_t>(formatted.size()));
+            const int32_t written = llama_chat_apply_template(chat_template, messages, 2, true, formatted.data(), static_cast<int32_t>(formatted.size()));
             if (written > 0) input.assign(formatted.data(), static_cast<size_t>(written));
             else LOGE("Chat template formatting failed; falling back to plain prompt");
         } else {
