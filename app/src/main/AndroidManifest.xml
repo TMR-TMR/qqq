@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application
+        android:icon="@mipmap/qnet_launcher"
+        android:roundIcon="@mipmap/qnet_launcher"
         android:allowBackup="true"
         android:label="Qnet"
         android:supportsRtl="true"
