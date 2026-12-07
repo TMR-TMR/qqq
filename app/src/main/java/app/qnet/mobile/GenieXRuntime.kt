@@ -92,14 +92,13 @@ object GenieXRuntime {
             // model manager resolves this to llama_cpp; null compute_unit
             // uses the SDK's default Snapdragon NPU path.
             runtime_id = paths.runtime_id,
-            compute_unit = paths.compute_unit
         )
         llm = runCatching { LlmWrapper.builder().llmCreateInput(input).build().getOrThrow() }
             .recoverCatching { first ->
                 // Some GenieX model-manager releases leave runtime_id unset or stale.
                 // Retry automatic plugin selection, preserving the model path and NPU default.
                 LlmWrapper.builder().llmCreateInput(
-                    input.copy(runtime_id = null, compute_unit = null)
+                    input.copy(runtime_id = null)
                 ).build().getOrThrow()
             }.getOrThrow()
     }
