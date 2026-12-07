@@ -3,6 +3,7 @@ package app.qnet.mobile
 import android.app.ActivityManager
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.*
@@ -291,7 +292,7 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
 
 @Composable
 private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note: String, engine: String, busy: Boolean, dlName: String?, dlProgress: Float, dlText: String,
-    fg: Color, muted: Color, glass: Color, accent: Color, import: () -> Unit, download: (Catalog) -> Unit, cancel: () -> Unit, load: (Model) -> Unit, remove: (Model) -> Unit) {
+    fg: Color, muted: Color, glass: Color, accent: Color, importModel: () -> Unit, download: (Catalog) -> Unit, cancel: () -> Unit, load: (Model) -> Unit, remove: (Model) -> Unit) {
     var search by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         Text("Models", color = fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -311,7 +312,7 @@ private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note:
                     Text(item.detail, color = muted, fontSize = 10.sp)
                 }
             }
-            item { Row(verticalAlignment = Alignment.CenterVertically) { Text("My library", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); TextButton(onClick = import) { Text("＋ Import GGUF") } }; Text(note, color = muted, fontSize = 10.sp) }
+            item { Row(verticalAlignment = Alignment.CenterVertically) { Text("My library", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); TextButton(onClick = importModel) { Text("＋ Import GGUF") } }; Text(note, color = muted, fontSize = 10.sp) }
             if (models.isEmpty()) item { Panel(fg, glass) { Text("No models added yet", color = fg); Text("Download a model above or import a GGUF file.", color = muted, fontSize = 10.sp) } }
             items(models) { m -> Panel(fg, glass) {
                 Text(m.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(m.size + " · " + m.source, color = muted, fontSize = 10.sp)
