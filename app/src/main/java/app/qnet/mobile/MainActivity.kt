@@ -408,7 +408,7 @@ private fun ChatScreen(messages: List<Message>, setMessages: (List<Message>) -> 
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "You") Alignment.End else Alignment.Start) {
                         Text(if (m.role == "You") "YOU" else "QNET", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         AnimatedVisibility(visible = true, enter = fadeIn(tween(220)) + slideInVertically(initialOffsetY = { it / 5 })) {
-                            Text(m.text, color = fg, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.widthIn(max = 310.dp).background(if (m.role == "You") accent.copy(alpha = .16f) else Color.Transparent, RoundedCornerShape(17.dp)).padding(10.dp))
+                            Text(m.text, color = fg, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.widthIn(max = 330.dp).background(if (m.role == "You") accent.copy(alpha = .20f) else glass.copy(alpha = .50f), RoundedCornerShape(18.dp)).border(1.dp, fg.copy(alpha = .10f), RoundedCornerShape(18.dp)).padding(13.dp))
                         }
                     }
                 }
@@ -433,7 +433,7 @@ private fun ChatScreen(messages: List<Message>, setMessages: (List<Message>) -> 
             }
         }
         Column(Modifier.fillMaxWidth().background(glass, RoundedCornerShape(23.dp)).border(1.dp, fg.copy(alpha = .12f), RoundedCornerShape(23.dp)).padding(8.dp)) {
-            OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = { Text("Message Qnet…") }, enabled = loaded && !generating, maxLines = 5, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }))
+            OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = { Text("Message Qnet…", color = muted) }, enabled = loaded && !generating, maxLines = 5, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }), textStyle = androidx.compose.ui.text.TextStyle(color = fg, fontSize = 15.sp, lineHeight = 22.sp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = fg, unfocusedTextColor = fg, disabledTextColor = muted, focusedBorderColor = accent, unfocusedBorderColor = muted.copy(alpha = .55f), cursorColor = accent, focusedPlaceholderColor = muted, unfocusedPlaceholderColor = muted))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Ready to generate", color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
                 Button(onClick = { send() }, enabled = loaded && draft.isNotBlank() && !generating, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("↑") }
@@ -462,7 +462,7 @@ private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note:
                     modifier = Modifier.background(if (category == item) accent else glass, CircleShape).clickable { category = item }.padding(horizontal = 14.dp, vertical = 9.dp))
             }
         }
-        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search catalog…") }, singleLine = true, enabled = category == "Text")
+        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search catalog…", color = muted) }, singleLine = true, enabled = category == "Text", textStyle = androidx.compose.ui.text.TextStyle(color = fg, fontSize = 14.sp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = fg, unfocusedTextColor = fg, focusedBorderColor = accent, unfocusedBorderColor = muted.copy(alpha = .55f), cursorColor = accent, focusedPlaceholderColor = muted, unfocusedPlaceholderColor = muted))
         Spacer(Modifier.height(7.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (category == "Text") {
@@ -546,8 +546,8 @@ private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: 
                 Text("This limits parallel CPU work; Qnet cannot overclock or directly set CPU/NPU frequencies.", color = muted, fontSize = 10.sp)
             } }
             item { Panel(fg, glass) { Text("Thermal protection", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current Android thermal state: $tempStatus", color = accent, fontSize = 11.sp); Text("Thermal telemetry is read from Android. Automatic throttling/pause policies are a future step.", color = muted, fontSize = 10.sp) } }
-            item { Panel(fg, glass) { Text("Acceleration", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current engine: llama.cpp CPU only. GPU and Qualcomm QNN/HTP are not connected or claimed as supported.", color = muted, fontSize = 10.sp) } }
-            item { Panel(fg, glass) { Text("Qnet 0.4.0", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("First-run setup · In-app model catalog · New chat layout · Theme and compute controls", color = muted, fontSize = 10.sp) } }
+            item { Panel(fg, glass) { Text("Acceleration", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current engine: llama.cpp CPU only. This build does not load Qualcomm QNN/HTP libraries yet. The SM8850 / Hexagon v81 platform is supported by Qualcomm's current AI stack, but Qnet still needs a compatible runtime integration and device validation.", color = muted, fontSize = 11.sp, lineHeight = 17.sp) } }
+            item { Panel(fg, glass) { Text("Qnet 0.6.0 · development", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("First-run setup · In-app model catalog · New chat layout · Theme and compute controls", color = muted, fontSize = 10.sp) } }
         }
     }
 }
