@@ -23,6 +23,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -360,7 +362,7 @@ private fun Panel(fg: Color, glass: Color, modifier: Modifier = Modifier, conten
 @Composable
 private fun Header(fg: Color, muted: Color, accent: Color, count: Int) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(42.dp).background(Brush.linearGradient(listOf(accent, Color(0xFF61D8CF))), RoundedCornerShape(15.dp)), Alignment.Center) { Text("Q", color = Color(0xFF111827), fontSize = 25.sp, fontWeight = FontWeight.Black) }
+        Image(painter = painterResource(id = R.mipmap.qnet_launcher), contentDescription = "Qnet", modifier = Modifier.size(42.dp))
         Spacer(Modifier.width(11.dp))
         Column { Text("Qnet", color = fg, fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("ON-DEVICE AI", color = muted, fontSize = 9.sp, letterSpacing = 1.5.sp) }
         Spacer(Modifier.weight(1f))
@@ -375,12 +377,11 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
         Spacer(Modifier.height(12.dp))
         val introMotion = rememberInfiniteTransition(label = "intro-glow")
         val introAlpha by introMotion.animateFloat(initialValue = .78f, targetValue = 1f, animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "intro-alpha")
-        Box(
-            Modifier.size(82.dp)
-                .background(Brush.linearGradient(listOf(accent.copy(alpha = introAlpha), Color(0xFF61D8CF))), RoundedCornerShape(27.dp))
-                .border(1.dp, Color.White.copy(alpha = .45f), RoundedCornerShape(27.dp)),
-            contentAlignment = Alignment.Center
-        ) { Text("Q", color = Color(0xFF101827), fontSize = 46.sp, fontWeight = FontWeight.Black) }
+        Image(
+            painter = painterResource(id = R.mipmap.qnet_launcher),
+            contentDescription = "Qnet app icon",
+            modifier = Modifier.size(82.dp)
+        )
         Text("Welcome to Qnet", color = fg, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Text("Your AI workspace, shaped around your device.", color = muted, fontSize = 13.sp, lineHeight = 19.sp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -790,7 +791,7 @@ private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: 
             } }
             item { Panel(fg, glass) { Text("Thermal protection", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current Android thermal state: $tempStatus", color = accent, fontSize = 11.sp); Text("Thermal telemetry is read from Android. Automatic throttling/pause policies are a future step.", color = muted, fontSize = 10.sp) } }
             item { Panel(fg, glass) { Text("Acceleration", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Qnet now includes Qualcomm GenieX 0.10.0. On supported Snapdragon devices, the dedicated Qwen3 0.6B Q4_0 profile runs through the llama.cpp Hexagon backend on the NPU. Existing imported GGUF models still use the CPU backend until they are loaded through GenieX. Real-device validation is still required.", color = muted, fontSize = 11.sp, lineHeight = 17.sp) } }
-            item { Panel(fg, glass) { Text("Qnet 0.6.0 · development", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("First-run setup · In-app model catalog · New chat layout · Theme and compute controls", color = muted, fontSize = 10.sp) } }
+            item { Panel(fg, glass) { Text("Qnet 0.9.0 · development", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("First-run setup · In-app model catalog · New chat layout · Theme and compute controls", color = muted, fontSize = 10.sp) } }
         }
     }
 }
