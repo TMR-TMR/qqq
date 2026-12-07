@@ -424,7 +424,7 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
                                 Text(activityLabel, color = accent, fontSize = 11.sp)
                                 Text("Engine: llama.cpp · CPU inference", color = muted, fontSize = 10.sp)
                                 Text("Output: tokens are streamed into the chat as they are generated", color = muted, fontSize = 10.sp)
-                                Text("This panel shows execution status, not hidden private reasoning.", color = muted, fontSize = 9.sp)
+                                Text("This panel shows execution status, not internal model reasoning.", color = muted, fontSize = 9.sp)
                             }
                         }
                     }
