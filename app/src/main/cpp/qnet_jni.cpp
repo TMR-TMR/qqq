@@ -85,10 +85,10 @@ Java_app_qnet_mobile_NativeLlama_nativeLoad(JNIEnv * env, jobject, jstring path,
     }
 
     llama_context_params context_params = llama_context_default_params();
-    context_params.n_ctx = 2048;
-    context_params.n_batch = 512;
-    context_params.n_threads = std::max(1, static_cast<int>(threads));
-    context_params.n_threads_batch = std::max(1, static_cast<int>(threads));
+    context_params.n_ctx = 1024;
+    context_params.n_batch = 256;
+    context_params.n_threads = std::clamp(static_cast<int>(threads), 1, 4);
+    context_params.n_threads_batch = std::clamp(static_cast<int>(threads), 1, 4);
     g_context = llama_init_from_model(g_model, context_params);
     if (!g_context) {
         unload_locked();
