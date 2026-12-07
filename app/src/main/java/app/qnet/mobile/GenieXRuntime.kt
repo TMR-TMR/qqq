@@ -69,12 +69,12 @@ object GenieXRuntime {
             }
             if (!completed) throw IllegalStateException("Model download did not complete.")
         }
-        loadNpuModel(DEFAULT_MODEL)
+        loadNpuModel(context, DEFAULT_MODEL)
         return "Loaded $DEFAULT_MODEL · Hexagon NPU"
     }
 
-    suspend fun loadNpuModel(modelName: String) {
-        initializeHolder()
+    suspend fun loadNpuModel(context: Context, modelName: String) {
+        initialize(context)
         val paths = ModelManagerWrapper.getPaths(modelName)
             ?: throw IllegalStateException("Model is not downloaded: $modelName")
         llm?.close()
@@ -96,13 +96,6 @@ object GenieXRuntime {
             )
             .build()
             .getOrThrow()
-    }
-
-    private suspend fun initializeHolder() {
-        // ModelManagerWrapper is initialized by downloadNpuModel. This also
-        // allows loading a previously downloaded model after app restart.
-        val current = llm
-        if (current != null) return
     }
 
     suspend fun generate(messages: List<Pair<String, String>>, onToken: (String) -> Unit): String {
