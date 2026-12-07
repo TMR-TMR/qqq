@@ -8,7 +8,8 @@ Qnet is an Android-first local-AI workspace focused on on-device inference, tran
 |---|---|
 | First-launch setup | Animated onboarding with appearance and compute preferences |
 | Appearance | System light/dark mode plus Liquid Glass, Material You, Qnet Dark and Clean Light |
-| Chat UI | Higher-contrast message surfaces, larger typography, streaming token output and expandable execution-status details |\n| Document attachments | TXT, Markdown, CSV, JSON, XML, HTML and DOCX text extraction directly from the chat composer |
+| Chat UI | Higher-contrast message surfaces, larger typography, streaming token output and expandable execution-status details |
+| Document attachments | TXT, Markdown, CSV, JSON, XML, HTML and DOCX text extraction directly from the chat composer |
 | Chat settings | Quick settings shortcut in the chat header |
 | Model catalog | Qwen2.5, Llama 3.2 1B and SmolLM2 GGUF text models |
 | User model import | GGUF header validation and persistent library |
@@ -62,4 +63,7 @@ Image, video and music generation still require dedicated inference runtimes and
 Open the repository in Android Studio and allow Gradle sync. Build requirements: Android SDK 35, NDK 27.2.12479018, CMake 3.22.1, and Java 17.
 
 Package: `app.qnet.mobile`
-\n## Qualcomm NPU\n\nQnet integrates the Qualcomm GenieX Android SDK (`com.qualcomm.qti:geniex-android:0.10.0`). The app can download the Qwen3 0.6B Q4_0 GGUF model from Hugging Face through GenieX and request `compute_unit = npu` on its Hexagon backend. The legacy imported-GGUF loader remains available as CPU fallback. The SDK supports Snapdragon 8 Elite Gen 5 (SM8850); the app's NPU runtime has not yet been validated on the physical OPPO handset.\n
+
+## Qualcomm NPU
+
+Qnet integrates the Qualcomm GenieX Android SDK (`com.qualcomm.qti:geniex-android:0.10.0`). The app can download the Qwen3 0.6B Q4_0 GGUF model from Hugging Face through GenieX and request `compute_unit = npu` on its Hexagon backend. The legacy imported-GGUF loader remains available as CPU fallback. The SDK supports Snapdragon 8 Elite Gen 5 (SM8850); the app's NPU runtime has not yet been validated on the physical OPPO handset.
