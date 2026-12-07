@@ -143,8 +143,8 @@ Java_app_qnet_mobile_NativeLlama_nativeGenerateStreaming(JNIEnv * env, jobject, 
     if (token_count <= 0) return to_java(env, "Prompt tokenization failed.");
     tokens.resize(static_cast<size_t>(token_count));
     // Keep prompt batches within the context batch limit while retaining the latest conversation.
-    if (tokens.size() > 480) {
-        tokens.erase(tokens.begin(), tokens.end() - 480);
+    if (tokens.size() > 240) {
+        tokens.erase(tokens.begin(), tokens.end() - 240);
     }
     token_count = static_cast<int32_t>(tokens.size());
 
