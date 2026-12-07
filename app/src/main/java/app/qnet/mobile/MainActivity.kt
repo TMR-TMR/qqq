@@ -153,7 +153,7 @@ private fun QnetApp(activity: ComponentActivity) {
 
     LaunchedEffect(Unit) {
         val activeUri = prefs.getString("active_model_uri", null)
-        val activeModel = models.firstOrNull { it.uri == activeUri }
+        val activeModel = models.firstOrNull { it.uri == activeUri } ?: if (activeUri == null) models.lastOrNull() else null
         if (activeModel != null) {
             busy = true
             engine = "Restoring last model…"
@@ -166,6 +166,7 @@ private fun QnetApp(activity: ComponentActivity) {
             busy = false
             if (restore == null) {
                 loaded = activeModel.uri
+                prefs.edit().putString("active_model_uri", activeModel.uri).apply()
                 engine = "Ready · llama.cpp CPU · $threads threads"
             } else {
                 loaded = null
