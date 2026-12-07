@@ -128,6 +128,9 @@ private fun QnetApp(activity: ComponentActivity) {
     var note by remember { mutableStateOf("Choose a model below or import a GGUF file.") }
     var engine by remember { mutableStateOf("No model loaded") }
     var loaded by remember { mutableStateOf<String?>(null) }
+    var npuReady by remember { mutableStateOf(false) }
+    var npuBusy by remember { mutableStateOf(false) }
+    var npuStatus by remember { mutableStateOf("Qualcomm GenieX · NPU model not installed") }
     var conversation by remember { mutableStateOf(listOf<Message>()) }
     var busy by remember { mutableStateOf(false) }
     var dlId by remember { mutableStateOf<Long?>(null) }
@@ -156,7 +159,8 @@ private fun QnetApp(activity: ComponentActivity) {
 
     LaunchedEffect(Unit) {
         val activeUri = prefs.getString("active_model_uri", null)
-        val activeModel = models.firstOrNull { it.uri == activeUri } ?: if (activeUri == null) models.lastOrNull() else null
+        val npuWasActive = prefs.getBoolean("npu_model_active", false)
+        val activeModel = if (npuWasActive) null else (models.firstOrNull { it.uri == activeUri } ?: if (activeUri == null) models.lastOrNull() else null)
         if (activeModel != null) {
             busy = true
             engine = "Restoring last model…"
@@ -175,6 +179,18 @@ private fun QnetApp(activity: ComponentActivity) {
                 loaded = null
                 engine = "Restore failed: $restore"
             }
+        }
+        if (npuWasActive) {
+            busy = true
+            npuStatus = "Restoring Qualcomm NPU model…"
+            val restoreNpu = withContext(Dispatchers.IO) {
+                runCatching { GenieXRuntime.loadNpuModel(activity, GenieXRuntime.DEFAULT_MODEL) }
+            }
+            npuReady = restoreNpu.isSuccess
+            busy = false
+            npuStatus = if (restoreNpu.isSuccess) "Qwen3 0.6B · Hexagon NPU ready" else "NPU restore failed: ${restoreNpu.exceptionOrNull()?.message}"
+            engine = npuStatus
+            if (!npuReady) prefs.edit().putBoolean("npu_model_active", false).apply()
         }
     }
 
@@ -210,7 +226,7 @@ private fun QnetApp(activity: ComponentActivity) {
                     Header(fg, muted, accent, models.size)
                     Spacer(Modifier.height(10.dp))
                     when (page) {
-                        "Chat" -> ChatScreen(activity, conversation, { conversation = it }, loaded != null, engine, fg, muted, glass, accent, { page = "Settings" })
+                        "Chat" -> ChatScreen(activity, conversation, { conversation = it }, loaded != null || npuReady, npuReady, engine, fg, muted, glass, accent, { page = "Settings" })
                         "Models" -> ModelsScreen(activity, models, note, engine, busy, dlName, dlProgress, dlText, fg, muted, glass, accent,
                             { picker.launch(arrayOf("*/*")) },
                             { item ->
@@ -272,6 +288,29 @@ private fun QnetApp(activity: ComponentActivity) {
                                 if (loaded == model.uri) { scope.launch { withContext(Dispatchers.IO) { NativeLlama.nativeUnload() } }; loaded = null; prefs.edit().remove("active_model_uri").apply(); engine = "Model unloaded." }
                                 val u = Uri.parse(model.uri); if (u.scheme == "file") u.path?.let { File(it).delete() }
                                 models = models.filterNot { it.uri == model.uri }; writeModels(activity, models); note = "Removed from library."
+                            },
+                            npuStatus, npuBusy,
+                            {
+                                if (!npuBusy) scope.launch {
+                                    npuBusy = true
+                                    npuStatus = "Initializing Qualcomm GenieX…"
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching { GenieXRuntime.downloadNpuModel(activity) { status -> npuStatus = status } }
+                                    }
+                                    npuBusy = false
+                                    if (result.isSuccess) {
+                                        runCatching { withContext(Dispatchers.IO) { NativeLlama.nativeUnload() } }
+                                        loaded = null
+                                        npuReady = true
+                                        prefs.edit().putBoolean("npu_model_active", true).remove("active_model_uri").apply()
+                                        npuStatus = result.getOrThrow()
+                                        engine = npuStatus
+                                        page = "Chat"
+                                    } else {
+                                        npuReady = false
+                                        npuStatus = "NPU setup failed: ${result.exceptionOrNull()?.message}"
+                                    }
+                                }
                             })
                         "Device" -> DeviceScreen(activity, fg, muted, glass)
                         else -> SettingsScreen(activity, theme, profile, threads, fg, muted, glass, accent,
@@ -352,7 +391,7 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
 }
 
 @Composable
-private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, setMessages: (List<Message>) -> Unit, loaded: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, openSettings: () -> Unit) {
+private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, setMessages: (List<Message>) -> Unit, loaded: Boolean, useNpu: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, openSettings: () -> Unit) {
     var draft by remember { mutableStateOf("") }
     var attachments by remember { mutableStateOf(listOf<QnetDocument>()) }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -391,11 +430,21 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
             activityLabel = "Generating response"
             val answer = withContext(Dispatchers.IO) {
                 runCatching {
-                    NativeLlama.generateStreaming(prompt, 96, .7f, TokenListener { partial ->
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            setMessages(history + Message("Qnet", partial))
+                    if (useNpu) {
+                        val turns = listOf("system" to "You are Qnet, a helpful assistant. Respond in the user's language.") +
+                            history.takeLast(6).map { (if (it.role == "You") "user" else "assistant") to it.text }
+                        GenieXRuntime.generate(turns) { partial ->
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                setMessages(history + Message("Qnet", partial))
+                            }
                         }
-                    })
+                    } else {
+                        NativeLlama.generateStreaming(prompt, 96, .7f, TokenListener { partial ->
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                setMessages(history + Message("Qnet", partial))
+                            }
+                        })
+                    }
                 }.getOrElse { "Generation error: " + (it.message ?: it.javaClass.simpleName) }
             }
             setMessages(history + Message("Qnet", answer.ifBlank { "(The model returned no text. Try a smaller model or fewer CPU threads.)" }))
@@ -475,7 +524,8 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
 
 @Composable
 private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note: String, engine: String, busy: Boolean, dlName: String?, dlProgress: Float, dlText: String,
-    fg: Color, muted: Color, glass: Color, accent: Color, importModel: () -> Unit, download: (Catalog) -> Unit, cancel: () -> Unit, load: (Model) -> Unit, remove: (Model) -> Unit) {
+    fg: Color, muted: Color, glass: Color, accent: Color, importModel: () -> Unit, download: (Catalog) -> Unit, cancel: () -> Unit, load: (Model) -> Unit, remove: (Model) -> Unit,
+    npuStatus: String, npuBusy: Boolean, installNpu: () -> Unit) {
     var search by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Text") }
     val categories = listOf("Text", "Image", "Video", "Music", "Documents")
@@ -497,7 +547,19 @@ private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note:
         Spacer(Modifier.height(7.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (category == "Text") {
-                item { Text("Language models", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text("GGUF models supported by the current llama.cpp engine.", color = muted, fontSize = 10.sp) }
+                item {
+                    Panel(fg, glass) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Qualcomm Hexagon NPU", color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Qwen3 0.6B · GGUF Q4_0 · downloaded through GenieX", color = muted, fontSize = 10.sp)
+                            }
+                            Button(onClick = installNpu, enabled = !npuBusy) { Text(if (npuBusy) "Working…" else "Install NPU") }
+                        }
+                        Text(npuStatus, color = accent, fontSize = 10.sp)
+                    }
+                }
+                item { Text("Language models", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text("GGUF models supported by the CPU llama.cpp engine.", color = muted, fontSize = 10.sp) }
                 items(modelCatalog.filter { it.name.contains(search, true) }) { item ->
                     Panel(fg, glass) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(item.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(item.size, color = accent, fontSize = 10.sp) }; Button(onClick = { download(item) }, enabled = dlName == null && models.none { it.name == item.name }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) { Text(if (models.any { it.name == item.name }) "Added" else "↓ Get") } }
