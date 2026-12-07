@@ -181,7 +181,7 @@ private fun QnetApp(activity: ComponentActivity) {
     val glass = if (darkMode) Color.White.copy(alpha = if (theme == QTheme.LIQUID || theme == QTheme.SYSTEM) .13f else .075f) else Color.White.copy(alpha = .58f)
     val accent = when (theme) { QTheme.MATERIAL -> if (darkMode) Color(0xFF80CBC4) else Color(0xFF287C79); QTheme.DARK -> Color(0xFFB7A2FF); QTheme.LIGHT -> Color(0xFF536DCE); else -> if (darkMode) Color(0xFFB7A2FF) else Color(0xFF536DCE) }
 
-    MaterialTheme(colorScheme = if (theme == QTheme.LIGHT) lightColorScheme(primary = accent) else darkColorScheme(primary = accent)) {
+    MaterialTheme(colorScheme = if (!darkMode) lightColorScheme(primary = accent) else darkColorScheme(primary = accent)) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(bg))) {
             if (theme == QTheme.LIQUID || theme == QTheme.SYSTEM) { Box(Modifier.align(Alignment.TopEnd).padding(top = 55.dp, end = 12.dp).size(220.dp).background(accent.copy(alpha = .20f), CircleShape).blur(80.dp)); Box(Modifier.align(Alignment.BottomStart).padding(bottom = 110.dp, start = 6.dp).size(180.dp).background(Color(0xFF62D9D0).copy(alpha = .12f), CircleShape).blur(75.dp)) }
             if (setup) {
