@@ -44,22 +44,73 @@ class MainActivity : ComponentActivity() {
 
 private data class LocalModel(val name: String, val size: String, val uri: String)
 
+private fun loadModels(context: Context): List<LocalModel> = runCatching {
+    val raw = context.getSharedPreferences("qnet_models", Context.MODE_PRIVATE)
+        .getString("items", "[]") ?: "[]"
+    val array = org.json.JSONArray(raw)
+    (0 until array.length()).mapNotNull { index ->
+        val item = array.optJSONObject(index) ?: return@mapNotNull null
+        LocalModel(
+            item.optString("name"),
+            item.optString("size"),
+            item.optString("uri")
+        ).takeIf { it.uri.isNotBlank() }
+    }
+}.getOrDefault(emptyList())
+
+private fun saveModels(context: Context, models: List<LocalModel>) {
+    val array = org.json.JSONArray()
+    models.forEach { model ->
+        array.put(org.json.JSONObject().apply {
+            put("name", model.name)
+            put("size", model.size)
+            put("uri", model.uri)
+        })
+    }
+    context.getSharedPreferences("qnet_models", Context.MODE_PRIVATE)
+        .edit().putString("items", array.toString()).apply()
+}
+
 @Composable
 private fun QnetApp(activity: ComponentActivity) {
     var page by remember { mutableStateOf("Chat") }
-    var models by remember { mutableStateOf(listOf<LocalModel>()) }
+    var models by remember { mutableStateOf(loadModels(activity)) }
+    var modelStatus by remember { mutableStateOf("GGUF files are checked before being added.") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching { activity.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val name = activity.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
-            } ?: "Local model"
-            val size = activity.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                val index = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (index >= 0 && cursor.moveToFirst()) cursor.getLong(index).let { if (it > 0) "%.2f GB".format(it / 1_073_741_824.0) else "Unknown size" } else "Unknown size"
-            } ?: "Unknown size"
-            models = models + LocalModel(name, size, uri.toString())
+            val isGguf = runCatching {
+                activity.contentResolver.openInputStream(uri)?.use { stream ->
+                    val magic = ByteArray(4)
+                    stream.read(magic) == 4 && magic.contentEquals("GGUF".toByteArray(Charsets.US_ASCII))
+                } ?: false
+            }.getOrDefault(false)
+            if (!isGguf) {
+                modelStatus = "This file is not a valid GGUF file (missing GGUF header)."
+            } else {
+                runCatching {
+                    activity.contentResolver.takePersistableUriPermission(
+                        uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                val name = activity.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+                } ?: "Local model"
+                val size = activity.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (index >= 0 && cursor.moveToFirst()) {
+                        val bytes = cursor.getLong(index)
+                        if (bytes > 0) "%.2f GB".format(bytes / 1_073_741_824.0) else "Unknown size"
+                    } else "Unknown size"
+                } ?: "Unknown size"
+                if (models.any { it.uri == uri.toString() }) {
+                    modelStatus = "This model is already in your library."
+                } else {
+                    models = models + LocalModel(name, size, uri.toString())
+                    saveModels(activity, models)
+                    modelStatus = "GGUF file added. It is saved in your library for the next launch."
+                }
+            }
         }
     }
 
@@ -77,7 +128,16 @@ private fun QnetApp(activity: ComponentActivity) {
                 Spacer(Modifier.height(18.dp))
                 when (page) {
                     "Chat" -> ChatScreen(models)
-                    "Models" -> ModelsScreen(models, onImport = { picker.launch(arrayOf("*/*")) })
+                    "Models" -> ModelsScreen(
+                        models = models,
+                        status = modelStatus,
+                        onImport = { picker.launch(arrayOf("*/*")) },
+                        onRemove = { model ->
+                            models = models.filterNot { it.uri == model.uri }
+                            saveModels(activity, models)
+                            modelStatus = "Model removed from the library."
+                        }
+                    )
                     "Device" -> DeviceScreen(activity)
                     else -> SettingsScreen()
                 }
@@ -154,19 +214,25 @@ private fun ChatScreen(models: List<LocalModel>) {
 }
 
 @Composable
-private fun ModelsScreen(models: List<LocalModel>, onImport: () -> Unit) {
+private fun ModelsScreen(
+    models: List<LocalModel>,
+    status: String,
+    onImport: () -> Unit,
+    onRemove: (LocalModel) -> Unit
+) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Model library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Select local model files. File selection is implemented; inference support is the next milestone.", color = Muted, fontSize = 12.sp)
+        Text("Import GGUF files. Qnet verifies the file header and remembers your library across app restarts.", color = Muted, fontSize = 12.sp)
         GlassCard {
             Text("Import a model", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
-            Text("Choose a GGUF file from your device storage.", color = Muted, fontSize = 12.sp)
+            Text("Choose a GGUF file. Other formats are rejected.", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(14.dp))
             Button(onClick = onImport, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) {
                 Text("＋  Choose model file")
             }
         }
+        Text(status, color = if (status.startsWith("GGUF file added")) Color(0xFF8FE5D5) else Muted, fontSize = 11.sp)
         if (models.isEmpty()) {
             GlassCard { Text("No imported models yet", color = Muted, fontSize = 13.sp) }
         } else {
@@ -178,6 +244,10 @@ private fun ModelsScreen(models: List<LocalModel>, onImport: () -> Unit) {
                         Text("${model.size}  •  Imported file", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(5.dp))
                         Text("Not loaded — inference backend pending", color = Color(0xFFFFC66D), fontSize = 10.sp)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = { onRemove(model) }) {
+                            Text("Remove from library")
+                        }
                     }
                 }
             }
