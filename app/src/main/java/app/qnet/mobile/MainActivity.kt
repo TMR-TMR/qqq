@@ -60,6 +60,26 @@ private data class Model(val name: String, val size: String, val uri: String, va
 private data class Catalog(val name: String, val size: String, val detail: String, val url: String, val file: String)
 private data class Message(val role: String, val text: String)
 
+private fun prepareModelFile(activity: ComponentActivity, model: Model): File {
+    val folder = File(activity.filesDir, "models").apply { mkdirs() }
+    val safeName = model.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    val target = File(folder, safeName)
+    if (target.exists() && target.length() > 0L) {
+        val valid = target.inputStream().use { input -> val header = ByteArray(4); input.read(header) == 4 && header.contentEquals("GGUF".toByteArray()) }
+        if (valid) return target
+    }
+    val uri = Uri.parse(model.uri)
+    val input = when (uri.scheme) {
+        "file" -> File(uri.path ?: error("Model file path is missing")).inputStream()
+        "content" -> activity.contentResolver.openInputStream(uri) ?: error("Android could not open this model. Re-import it and grant file access.")
+        else -> error("Unsupported model location: " + (uri.scheme ?: "unknown"))
+    }
+    input.use { source -> FileOutputStream(target).use { output -> source.copyTo(output) } }
+    val valid = target.inputStream().use { source -> val header = ByteArray(4); source.read(header) == 4 && header.contentEquals("GGUF".toByteArray()) }
+    if (!valid) { target.delete(); error("The selected file is not a valid GGUF model.") }
+    return target
+}
+
 private val modelCatalog = listOf(
     Catalog("Qwen2.5 0.5B Instruct", "≈ 400 MB · Q4_K_M", "Small starter model for quick tests and simple tasks.",
         "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf", "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf"),
@@ -120,6 +140,29 @@ private fun QnetApp(activity: ComponentActivity) {
                 } ?: ("Imported GGUF" to "Unknown size")
                 if (models.none { it.uri == uri.toString() }) { models = models + Model(meta.first, meta.second, uri.toString()); writeModels(activity, models); note = "Model added to library." }
                 else note = "This model is already in your library."
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val activeUri = prefs.getString("active_model_uri", null)
+        val activeModel = models.firstOrNull { it.uri == activeUri }
+        if (activeModel != null) {
+            busy = true
+            engine = "Restoring last model…"
+            val restore = withContext(Dispatchers.IO) {
+                runCatching {
+                    val target = prepareModelFile(activity, activeModel)
+                    NativeLlama.load(target.absolutePath, threads)
+                }.getOrElse { it.message ?: "Could not restore model." }
+            }
+            busy = false
+            if (restore == null) {
+                loaded = activeModel.uri
+                engine = "Ready · llama.cpp CPU · $threads threads"
+            } else {
+                loaded = null
+                engine = "Restore failed: $restore"
             }
         }
     }
@@ -201,18 +244,21 @@ private fun QnetApp(activity: ComponentActivity) {
                                     busy = true; engine = "Preparing model…"
                                     val result = withContext(Dispatchers.IO) {
                                         runCatching {
-                                            val target = File(File(activity.filesDir, "models").apply { mkdirs() }, model.name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
-                                            activity.contentResolver.openInputStream(Uri.parse(model.uri))?.use { input -> FileOutputStream(target).use { output -> input.copyTo(output) } } ?: error("Unable to read model.")
+                                            val target = prepareModelFile(activity, model)
                                             NativeLlama.load(target.absolutePath, threads)
                                         }.getOrElse { it.message ?: "Load failed." }
                                     }
                                     busy = false
-                                    if (result == null) { loaded = model.uri; engine = "Loaded · llama.cpp CPU · " + threads + " threads"; page = "Chat" }
-                                    else { loaded = null; engine = result }
+                                    if (result == null) {
+                                        loaded = model.uri
+                                        prefs.edit().putString("active_model_uri", model.uri).apply()
+                                        engine = "Loaded · llama.cpp CPU · " + threads + " threads"
+                                        page = "Chat"
+                                    } else { loaded = null; engine = result }
                                 }
                             },
                             { model ->
-                                if (loaded == model.uri) { scope.launch { withContext(Dispatchers.IO) { NativeLlama.nativeUnload() } }; loaded = null; engine = "Model unloaded." }
+                                if (loaded == model.uri) { scope.launch { withContext(Dispatchers.IO) { NativeLlama.nativeUnload() } }; loaded = null; prefs.edit().remove("active_model_uri").apply(); engine = "Model unloaded." }
                                 val u = Uri.parse(model.uri); if (u.scheme == "file") u.path?.let { File(it).delete() }
                                 models = models.filterNot { it.uri == model.uri }; writeModels(activity, models); note = "Removed from library."
                             })
