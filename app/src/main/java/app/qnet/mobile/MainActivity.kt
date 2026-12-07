@@ -381,7 +381,7 @@ private fun ChatScreen(messages: List<Message>, setMessages: (List<Message>) -> 
                     })
                 }.getOrElse { "Generation error: " + (it.message ?: it.javaClass.simpleName) }
             }
-            setMessages(history + Message("Qnet", answer.ifBlank { "(The model returned no text. Try a smaller model or fewer CPU threads.)" })
+            setMessages(history + Message("Qnet", answer.ifBlank { "(The model returned no text. Try a smaller model or fewer CPU threads.)" }))
             generating = false
             activityLabel = "Ready"
         }
