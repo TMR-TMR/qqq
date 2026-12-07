@@ -407,12 +407,12 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
     var activityLabel by remember { mutableStateOf("Preparing your prompt") }
     var showActions by remember { mutableStateOf(false) }
     val chatListState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val pulse = rememberInfiniteTransition(label = "qnet-generation")
+    val pulseAlpha by pulse.animateFloat(.35f, 1f, infiniteRepeatable(tween(720, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
         if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.size - 1)
     }
-    val pulse = rememberInfiniteTransition(label = "qnet-generation")
-    val pulseAlpha by pulse.animateFloat(initialValue = .45f, targetValue = 1f, animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
-    val scope = rememberCoroutineScope()
     fun send() {
         val q = draft.trim()
         if ((q.isEmpty() && attachments.none { it.isReadable }) || !loaded || generating) return
@@ -436,15 +436,11 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                         val turns = listOf("system" to "You are Qnet, a helpful assistant. Respond in the user's language.") +
                             history.takeLast(6).map { (if (it.role == "You") "user" else "assistant") to it.text }
                         GenieXRuntime.generate(turns) { partial ->
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                setMessages(history + Message("Qnet", partial))
-                            }
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { setMessages(history + Message("Qnet", partial)) }
                         }
                     } else {
                         NativeLlama.generateStreaming(prompt, 96, .7f, TokenListener { partial ->
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                setMessages(history + Message("Qnet", partial))
-                            }
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { setMessages(history + Message("Qnet", partial)) }
                         })
                     }
                 }.getOrElse { "Generation error: " + (it.message ?: it.javaClass.simpleName) }
@@ -454,73 +450,137 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
             activityLabel = "Ready"
         }
     }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("New chat", color = fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text(if (loaded) engine else "Select a model to begin", color = muted, fontSize = 10.sp, maxLines = 1)
+                Text("Qnet", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text(if (loaded) (if (useNpu) "NPU · " else "CPU · ") + engine else "Choose a model to start", color = muted, fontSize = 10.sp, maxLines = 1)
             }
-            Text("＋", color = fg, fontSize = 21.sp, modifier = Modifier.clickable { setMessages(emptyList()) }.background(glass, CircleShape).padding(horizontal = 13.dp, vertical = 8.dp))
-            Spacer(Modifier.width(7.dp))
-            Text("⚙", color = fg, fontSize = 19.sp, modifier = Modifier.clickable(onClick = openSettings).background(glass, CircleShape).padding(horizontal = 12.dp, vertical = 9.dp))
+            Text("＋", color = fg, fontSize = 23.sp, modifier = Modifier.clickable { if (!generating) setMessages(emptyList()) }.padding(horizontal = 10.dp, vertical = 7.dp))
+            Text("⚙", color = fg, fontSize = 20.sp, modifier = Modifier.clickable(onClick = openSettings).padding(start = 9.dp, end = 5.dp, top = 7.dp, bottom = 7.dp))
         }
-        Panel(fg, glass, Modifier.weight(1f)) {
-            if (messages.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("✳", color = accent, fontSize = 40.sp)
-                    Text("What can I help with?", color = fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (loaded) "Ask anything to get started." else "Open Models and download your first model.", color = muted, fontSize = 11.sp)
+
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (messages.isEmpty()) {
+                Column(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(accent, Color(0xFF61D8CF))), CircleShape), contentAlignment = Alignment.Center) {
+                        Text("Q", color = Color(0xFF101827), fontSize = 27.sp, fontWeight = FontWeight.Black)
+                    }
+                    Text("What can I help with?", color = fg, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (loaded) "Ask a question, attach a file, or describe what you want to create." else "Choose your chat model in Models to begin.", color = muted, fontSize = 13.sp, lineHeight = 19.sp)
                 }
-            } else LazyColumn(state = chatListState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(messages) { m ->
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "You") Alignment.End else Alignment.Start) {
-                        Text(if (m.role == "You") "YOU" else "QNET", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        AnimatedVisibility(visible = true, enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { it / 7 }) + scaleIn(initialScale = .985f, animationSpec = tween(260))) {
-                            Text(m.text, color = fg, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.widthIn(max = 330.dp).background(if (m.role == "You") accent.copy(alpha = .20f) else glass.copy(alpha = .50f), RoundedCornerShape(18.dp)).border(1.dp, fg.copy(alpha = .10f), RoundedCornerShape(18.dp)).padding(13.dp))
+            } else {
+                LazyColumn(
+                    state = chatListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 14.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp)
+                ) {
+                    items(messages) { m ->
+                        if (m.role == "You") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Text(
+                                    m.text, color = fg, fontSize = 15.sp, lineHeight = 22.sp,
+                                    modifier = Modifier.widthIn(max = 310.dp)
+                                        .background(glass.copy(alpha = if (glass.alpha < .2f) .18f else .72f), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 7.dp))
+                                        .border(1.dp, fg.copy(alpha = .08f), RoundedCornerShape(22.dp))
+                                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .animateContentSize(tween(180))
+                                )
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.Top) {
+                                Box(Modifier.padding(top = 2.dp).size(27.dp).background(Brush.linearGradient(listOf(accent, Color(0xFF61D8CF))), CircleShape), contentAlignment = Alignment.Center) {
+                                    Text("Q", color = Color(0xFF101827), fontSize = 15.sp, fontWeight = FontWeight.Black)
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Qnet", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.height(5.dp))
+                                    Text(
+                                        m.text + if (generating && m == messages.lastOrNull()) " ▍" else "",
+                                        color = fg, fontSize = 15.sp, lineHeight = 24.sp,
+                                        modifier = Modifier.fillMaxWidth().animateContentSize(tween(120))
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-                if (generating) item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                            Box(Modifier.size(8.dp).background(accent.copy(alpha = pulseAlpha), CircleShape))
+                    if (generating) item {
+                        Row(Modifier.fillMaxWidth().padding(start = 37.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(6.dp).background(accent.copy(alpha = pulseAlpha), CircleShape))
                             Text(activityLabel, color = muted.copy(alpha = pulseAlpha), fontSize = 11.sp)
-                            Text(if (showActions) "Hide details" else "Details", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { showActions = !showActions })
+                            Text(if (showActions) "Hide" else "Details", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { showActions = !showActions })
                         }
-                        AnimatedVisibility(visible = showActions, enter = fadeIn(tween(180)) + slideInVertically(initialOffsetY = { it / 4 })) {
-                            Panel(fg, glass) {
-                                Text("Current action", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text(activityLabel, color = accent, fontSize = 11.sp)
-                                Text(if (useNpu) "Engine: Qualcomm GenieX · Hexagon NPU" else "Engine: llama.cpp · CPU inference", color = muted, fontSize = 10.sp)
-                                if (useNpu) Text(GenieXRuntime.lastProfile, color = accent, fontSize = 10.sp)
-                                Text("Output: tokens are streamed into the chat as they are generated", color = muted, fontSize = 10.sp)
-                                Text("This panel shows execution status, not internal model reasoning.", color = muted, fontSize = 9.sp)
+                        item {
+                            AnimatedVisibility(showActions, enter = fadeIn(tween(180)) + slideInVertically { it / 5 }) {
+                                Column(Modifier.padding(start = 37.dp).fillMaxWidth().background(glass.copy(alpha = .65f), RoundedCornerShape(16.dp)).padding(12.dp)) {
+                                    Text("Current action · $activityLabel", color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(if (useNpu) "Qualcomm GenieX · Hexagon NPU" else "llama.cpp · CPU inference", color = muted, fontSize = 10.sp)
+                                    if (useNpu) Text(GenieXRuntime.lastProfile, color = accent, fontSize = 10.sp)
+                                    Text("Execution status only — no private model reasoning is displayed.", color = muted, fontSize = 9.sp)
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().background(glass, RoundedCornerShape(23.dp)).border(1.dp, fg.copy(alpha = .12f), RoundedCornerShape(23.dp)).padding(8.dp)) {
+
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(top = 7.dp, bottom = 5.dp)
+                .shadow(12.dp, RoundedCornerShape(27.dp), clip = false)
+                .background(glass.copy(alpha = if (glass.alpha < .2f) .22f else .82f), RoundedCornerShape(27.dp))
+                .border(1.dp, fg.copy(alpha = .13f), RoundedCornerShape(27.dp))
+                .padding(horizontal = 11.dp, vertical = 9.dp)
+                .animateContentSize(tween(220, easing = FastOutSlowInEasing))
+        ) {
             if (attachments.isNotEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     attachments.forEach { doc ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("▤", color = accent, fontSize = 17.sp)
+                            Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(doc.name, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text(if (doc.isReadable) "${doc.type} · text extracted" else doc.warning, color = if (doc.isReadable) muted else Color(0xFFE0A14B), fontSize = 9.sp, maxLines = 2)
+                                Text(if (doc.isReadable) "${doc.type} · ready to attach" else doc.warning, color = if (doc.isReadable) muted else Color(0xFFE0A14B), fontSize = 9.sp, maxLines = 2)
                             }
-                            Text("×", color = muted, modifier = Modifier.clickable { attachments = attachments - doc }.padding(8.dp))
+                            Text("×", color = muted, modifier = Modifier.clickable { attachments = attachments - doc }.padding(7.dp))
                         }
                     }
+                    Divider(color = fg.copy(alpha = .08f))
                 }
             }
-            OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = { Text("Message Qnet…", color = muted) }, enabled = loaded && !generating, maxLines = 5, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }), textStyle = androidx.compose.ui.text.TextStyle(color = fg, fontSize = 15.sp, lineHeight = 22.sp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = fg, unfocusedTextColor = fg, disabledTextColor = muted, focusedBorderColor = accent, unfocusedBorderColor = muted.copy(alpha = .55f), cursorColor = accent, focusedPlaceholderColor = muted, unfocusedPlaceholderColor = muted))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { documentPicker.launch(arrayOf("*/*")) }, enabled = !generating) { Text("＋ Attach", color = accent) }
-                Text(if (loaded) "Ready" else "Load a model first", color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                Button(onClick = { send() }, enabled = loaded && (draft.isNotBlank() || attachments.any { it.isReadable }) && !generating, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("↑") }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Text("＋", color = fg, fontSize = 25.sp, modifier = Modifier.padding(start = 2.dp, end = 8.dp, bottom = 5.dp).clickable(enabled = !generating) { documentPicker.launch(arrayOf("*/*")) })
+                androidx.compose.foundation.text.BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(1f).padding(vertical = 8.dp).heightIn(min = 28.dp, max = 132.dp),
+                    enabled = loaded && !generating,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = fg, fontSize = 15.sp, lineHeight = 22.sp),
+                    cursorBrush = Brush.verticalGradient(listOf(accent, accent)),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                    maxLines = 6,
+                    decorationBox = { inner ->
+                        Box {
+                            if (draft.isEmpty()) Text(if (loaded) "Message Qnet" else "Choose a model first", color = muted, fontSize = 15.sp)
+                            inner()
+                        }
+                    }
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.padding(bottom = 1.dp).size(37.dp)
+                        .background(if (loaded && (draft.isNotBlank() || attachments.any { it.isReadable }) && !generating) accent else muted.copy(alpha = .25f), CircleShape)
+                        .clickable(enabled = loaded && (draft.isNotBlank() || attachments.any { it.isReadable }) && !generating) { send() },
+                    contentAlignment = Alignment.Center
+                ) { Text(if (generating) "…" else "↑", color = if (loaded && (draft.isNotBlank() || attachments.any { it.isReadable }) && !generating) Color.White else muted, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
             }
+            Text("Qnet can make mistakes. Check important information.", color = muted.copy(alpha = .78f), fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 3.dp))
         }
     }
 }
