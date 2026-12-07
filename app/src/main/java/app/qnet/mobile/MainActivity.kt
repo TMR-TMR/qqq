@@ -12,6 +12,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.isSystemInDarkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -42,7 +52,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
-private enum class QTheme(val label: String) { LIQUID("Liquid Glass"), MATERIAL("Material You"), DARK("Qnet Dark"), LIGHT("Clean Light") }
+private enum class QTheme(val label: String) { SYSTEM("System"), LIQUID("Liquid Glass"), MATERIAL("Material You"), DARK("Qnet Dark"), LIGHT("Clean Light") }
 private enum class Profile(val label: String, val hint: String) {
     SAVER("Energy saver", "Lower CPU use and heat"), BALANCED("Balanced", "Recommended everyday mode"), PERFORMANCE("Performance", "More CPU threads and higher heat")
 }
@@ -83,7 +93,7 @@ private fun QnetApp(activity: ComponentActivity) {
     var setup by remember { mutableStateOf(!prefs.getBoolean("done", false)) }
     var page by remember { mutableStateOf("Chat") }
     var models by remember { mutableStateOf(readModels(activity)) }
-    var theme by remember { mutableStateOf(runCatching { QTheme.valueOf(prefs.getString("theme", "LIQUID")!!) }.getOrDefault(QTheme.LIQUID)) }
+    var theme by remember { mutableStateOf(runCatching { QTheme.valueOf(prefs.getString("theme", "SYSTEM")!!) }.getOrDefault(QTheme.SYSTEM)) }
     var profile by remember { mutableStateOf(runCatching { Profile.valueOf(prefs.getString("profile", "BALANCED")!!) }.getOrDefault(Profile.BALANCED)) }
     var threads by remember { mutableIntStateOf(prefs.getInt("threads", Runtime.getRuntime().availableProcessors().coerceIn(1, 8))) }
     var note by remember { mutableStateOf("Choose a model below or import a GGUF file.") }
@@ -114,20 +124,23 @@ private fun QnetApp(activity: ComponentActivity) {
         }
     }
 
-    val bg = when (theme) {
-        QTheme.LIQUID -> listOf(Color(0xFF090D19), Color(0xFF19243B), Color(0xFF101A24))
-        QTheme.MATERIAL -> listOf(Color(0xFF101820), Color(0xFF203337), Color(0xFF18212C))
-        QTheme.DARK -> listOf(Color(0xFF050505), Color(0xFF171717), Color(0xFF0C0C0C))
-        QTheme.LIGHT -> listOf(Color(0xFFE7EDF5), Color(0xFFDCE7F4), Color(0xFFF4F6FA))
-    }
-    val fg = if (theme == QTheme.LIGHT) Color(0xFF18202C) else Color.White
-    val muted = if (theme == QTheme.LIGHT) Color(0xFF657184) else Color(0xFFAAB5C7)
-    val glass = if (theme == QTheme.LIGHT) Color.White.copy(alpha = .78f) else Color.White.copy(alpha = if (theme == QTheme.LIQUID) .12f else .075f)
-    val accent = when (theme) { QTheme.MATERIAL -> Color(0xFF80CBC4); QTheme.DARK -> Color(0xFFB7A2FF); QTheme.LIGHT -> Color(0xFF536DCE); else -> Color(0xFFB7A2FF) }
+    val systemDark = isSystemInDarkTheme()
+    val darkMode = when (theme) { QTheme.DARK -> true; QTheme.LIGHT -> false; else -> systemDark }
+    val bg = if (darkMode) {
+        when (theme) {
+            QTheme.DARK -> listOf(Color(0xFF05060A), Color(0xFF171827), Color(0xFF080B14))
+            QTheme.MATERIAL -> listOf(Color(0xFF101820), Color(0xFF203337), Color(0xFF18212C))
+            else -> listOf(Color(0xFF070B16), Color(0xFF17243D), Color(0xFF101A2B))
+        }
+    } else listOf(Color(0xFFE9EFF8), Color(0xFFDCE7F6), Color(0xFFF8FAFE))
+    val fg = if (darkMode) Color(0xFFF7F8FC) else Color(0xFF182234)
+    val muted = if (darkMode) Color(0xFFAAB6CC) else Color(0xFF65738A)
+    val glass = if (darkMode) Color.White.copy(alpha = if (theme == QTheme.LIQUID || theme == QTheme.SYSTEM) .13f else .075f) else Color.White.copy(alpha = .58f)
+    val accent = when (theme) { QTheme.MATERIAL -> if (darkMode) Color(0xFF80CBC4) else Color(0xFF287C79); QTheme.DARK -> Color(0xFFB7A2FF); QTheme.LIGHT -> Color(0xFF536DCE); else -> if (darkMode) Color(0xFFB7A2FF) else Color(0xFF536DCE) }
 
     MaterialTheme(colorScheme = if (theme == QTheme.LIGHT) lightColorScheme(primary = accent) else darkColorScheme(primary = accent)) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(bg))) {
-            if (theme == QTheme.LIQUID) Box(Modifier.align(Alignment.TopEnd).padding(top = 55.dp, end = 12.dp).size(190.dp).background(accent.copy(alpha = .18f), CircleShape).blur(75.dp))
+            if (theme == QTheme.LIQUID || theme == QTheme.SYSTEM) { Box(Modifier.align(Alignment.TopEnd).padding(top = 55.dp, end = 12.dp).size(220.dp).background(accent.copy(alpha = .20f), CircleShape).blur(80.dp)); Box(Modifier.align(Alignment.BottomStart).padding(bottom = 110.dp, start = 6.dp).size(180.dp).background(Color(0xFF62D9D0).copy(alpha = .12f), CircleShape).blur(75.dp)) }
             if (setup) {
                 SetupScreen(fg, muted, glass, accent, theme, profile, threads,
                     { theme = it; prefs.edit().putString("theme", it.name).apply() },
@@ -231,7 +244,7 @@ private fun Header(fg: Color, muted: Color, accent: Color, count: Int) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).background(Brush.linearGradient(listOf(accent, Color(0xFF61D8CF))), RoundedCornerShape(15.dp)), Alignment.Center) { Text("Q", color = Color(0xFF111827), fontSize = 25.sp, fontWeight = FontWeight.Black) }
         Spacer(Modifier.width(11.dp))
-        Column { Text("Qnet", color = fg, fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("PRIVATE · ON-DEVICE AI", color = muted, fontSize = 9.sp, letterSpacing = 1.5.sp) }
+        Column { Text("Qnet", color = fg, fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("ON-DEVICE AI", color = muted, fontSize = 9.sp, letterSpacing = 1.5.sp) }
         Spacer(Modifier.weight(1f))
         Text("$count MODELS", color = accent, fontSize = 9.sp, modifier = Modifier.background(accent.copy(alpha = .13f), CircleShape).padding(10.dp))
     }
@@ -244,10 +257,10 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
         Spacer(Modifier.height(20.dp))
         Text("Q", color = accent, fontSize = 52.sp, fontWeight = FontWeight.Black)
         Text("Welcome to Qnet", color = fg, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-        Text("Your private AI workspace. Models run on your device; your prompts stay local.", color = muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Text("A personal AI workspace that lives on your device.", color = muted, fontSize = 13.sp, lineHeight = 19.sp)
         Panel(fg, glass) {
             Text("Choose your appearance", color = fg, fontWeight = FontWeight.SemiBold)
-            QTheme.values().forEach { t -> Row(Modifier.fillMaxWidth().clickable { setTheme(t) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(theme == t, { setTheme(t) }); Text(t.label, color = fg, fontSize = 12.sp) } }
+            QTheme.values().forEach { t -> Row(Modifier.fillMaxWidth().clickable { setTheme(t) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(theme == t, { setTheme(t) }); Column { Text(t.label, color = fg, fontSize = 12.sp); if (t == QTheme.SYSTEM) Text("Follows Android appearance", color = muted, fontSize = 9.sp) } } }
         }
         Panel(fg, glass) {
             Text("Choose device workload", color = fg, fontWeight = FontWeight.SemiBold)
@@ -257,7 +270,7 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
         }
         Panel(fg, glass) { Text("Models built in", color = fg, fontWeight = FontWeight.SemiBold); Text("Qnet includes a starter catalog. Download GGUF models from inside the app, or import your own.", color = muted, fontSize = 11.sp, lineHeight = 16.sp) }
         Button(onClick = finish, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(17.dp)) { Text("Continue to model library →") }
-        Text("No account required · Local inference · No cloud chat", color = muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Text("Choose your look and performance profile", color = muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
@@ -283,7 +296,7 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
             if (messages.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("✳", color = accent, fontSize = 40.sp); Text("What can I help with?", color = fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (loaded) "Your conversation is processed locally." else "Open Models and download your first model.", color = muted, fontSize = 11.sp)
+                    Text(if (loaded) "Ask anything to get started." else "Open Models and download your first model.", color = muted, fontSize = 11.sp)
                 }
             } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(messages) { m -> Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "You") Alignment.End else Alignment.Start) {
@@ -295,7 +308,7 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
         }
         Column(Modifier.fillMaxWidth().background(glass, RoundedCornerShape(23.dp)).border(1.dp, fg.copy(alpha = .12f), RoundedCornerShape(23.dp)).padding(8.dp)) {
             OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = { Text("Message Qnet…") }, enabled = loaded && !generating, maxLines = 5, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }))
-            Row(verticalAlignment = Alignment.CenterVertically) { Text("Local model · Private", color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Button(onClick = { send() }, enabled = loaded && draft.isNotBlank() && !generating, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("↑") } }
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Ready to generate", color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Button(onClick = { send() }, enabled = loaded && draft.isNotBlank() && !generating, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("↑") } }
         }
     }
 }
@@ -380,7 +393,6 @@ private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: 
             } }
             item { Panel(fg, glass) { Text("Thermal protection", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current Android thermal state: $tempStatus", color = accent, fontSize = 11.sp); Text("Thermal telemetry is read from Android. Automatic throttling/pause policies are a future step.", color = muted, fontSize = 10.sp) } }
             item { Panel(fg, glass) { Text("Acceleration", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current engine: llama.cpp CPU only. GPU and Qualcomm QNN/HTP are not connected or claimed as supported.", color = muted, fontSize = 10.sp) } }
-            item { Panel(fg, glass) { Text("Privacy", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Chat inference is local. Internet is used only when you choose to download a model from the catalog.", color = muted, fontSize = 10.sp) } }
             item { Panel(fg, glass) { Text("Qnet 0.4.0", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("First-run setup · In-app model catalog · New chat layout · Theme and compute controls", color = muted, fontSize = 10.sp) } }
         }
     }
