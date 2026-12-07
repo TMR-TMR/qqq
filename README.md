@@ -2,7 +2,7 @@
 
 Qnet is an Android-first local-AI workspace focused on on-device inference, transparent hardware capability reporting, and a polished Liquid Glass-inspired interface.
 
-## Current development build: 0.6.0
+## Current development build: 0.7.0
 
 | Area | Status |
 |---|---|
@@ -14,13 +14,14 @@ Qnet is an Android-first local-AI workspace focused on on-device inference, tran
 | User model import | GGUF header validation and persistent library |
 | Model restore | Remembers the last loaded model and attempts to restore it at the next launch |
 | Model file handling | Supports both Android document-provider content URIs and downloaded file URIs |
-| Native inference | llama.cpp v1.1.1, Android ARM64, CPU-only baseline; GGUF chat templates are applied when supported |
+| Native inference | llama.cpp v1.1.1 CPU fallback plus Qualcomm GenieX 0.10.0 Hexagon NPU backend |
+| Qualcomm NPU | In-app GenieX install/download of Qwen3 0.6B GGUF Q4_0; explicit NPU compute selection on supported Snapdragon devices |
 | Device diagnostics | SoC/build, ABI, CPU cores, RAM, battery temperature and Android thermal status |
 | Compute controls | CPU thread limit and saver/balanced/performance profiles |
 | Image / video / music generation | Separate runtimes are not integrated yet; categories show their current status |
 | Documents | Text models can draft content; DOCX/PDF export workflows are not integrated yet |
-| GPU / NPU inference | Not implemented in this build; no acceleration is claimed |
-| Qualcomm QNN / HTP | Not implemented |
+| GPU inference | GenieX supports Adreno GPU, but Qnet currently exposes the CPU and NPU chat profiles |
+| Qualcomm QNN / HTP | GenieX bundles the Hexagon backend; the NPU profile still needs physical-device validation |
 | Android assistant role | Not implemented |
 | APK and source ZIP releases | GitHub Actions workflow |
 
@@ -36,7 +37,7 @@ Generation is performed on a background dispatcher so the UI remains responsive.
 
 The expandable activity panel reports high-level execution status such as prompt preparation and token generation. It does not expose hidden chain-of-thought or private internal reasoning.
 
-The native baseline is CPU-only. The 0.6.0 mobile profile defaults to at most four inference worker threads, a 1,024-token context, and a 256-token batch; this is a conservative tuning change, not a measured speed guarantee. Generation speed depends on model size, quantization, thermal state, and available RAM. The current chat history is held in memory and is not yet persisted as separate conversations. Stop-generation cancellation is not implemented yet.
+The legacy GGUF loader remains CPU-only and defaults to at most four inference worker threads, a 1,024-token context, and a 256-token batch. A separate Qualcomm GenieX 0.10.0 backend downloads `unsloth/Qwen3-0.6B-GGUF` at Q4_0 and requests Hexagon NPU execution (`compute_unit=npu`). GenieX also reports TTFT and decoding speed. Actual speed and successful HTP initialization must be checked on the target OPPO device. Generation speed depends on model size, quantization, thermal state, and available RAM. The current chat history is held in memory and is not yet persisted as separate conversations. Stop-generation cancellation is not implemented yet.
 
 ## Appearance and device behavior
 
@@ -52,7 +53,7 @@ Image, video and music generation still require dedicated inference runtimes and
 
 - The updated build still requires validation on a physical phone, including actual generation time and memory use on the target device.
 - Not every GGUF chat template is supported by the pinned llama.cpp version.
-- PDF text extraction/OCR, image/audio/video understanding, stop-generation cancellation, persistent multi-chat history, resumable downloads, automatic thermal throttling, and GPU/NPU inference are not implemented.
+- PDF text extraction/OCR, image/audio/video generation, audio/video understanding, stop-generation cancellation, persistent multi-chat history, resumable downloads, automatic thermal throttling, and Adreno GPU chat are not implemented.
 - Large models can exhaust available RAM or storage.
 - The original `qnet_fullsize_q.svg` launcher asset has not yet been added.
 
@@ -61,4 +62,4 @@ Image, video and music generation still require dedicated inference runtimes and
 Open the repository in Android Studio and allow Gradle sync. Build requirements: Android SDK 35, NDK 27.2.12479018, CMake 3.22.1, and Java 17.
 
 Package: `app.qnet.mobile`
-\n## Qualcomm NPU roadmap\n\nThe target Snapdragon 8 Elite Gen 5 (SM8850 / Hexagon v81) is listed by Qualcomm and Google as a supported platform for Qualcomm AI Engine Direct / LiteRT QNN HTP. Qnet does not yet package the required runtime libraries, converted model artifacts, or an LLM execution backend. This is a separate integration milestone and must be validated on the physical OPPO device before it can be marked supported.\n
+\n## Qualcomm NPU\n\nQnet integrates the Qualcomm GenieX Android SDK (`com.qualcomm.qti:geniex-android:0.10.0`). The app can download the Qwen3 0.6B Q4_0 GGUF model from Hugging Face through GenieX and request `compute_unit = npu` on its Hexagon backend. The legacy imported-GGUF loader remains available as CPU fallback. The SDK supports Snapdragon 8 Elite Gen 5 (SM8850); the app's NPU runtime has not yet been validated on the physical OPPO handset.\n
