@@ -83,14 +83,16 @@ object GenieXRuntime {
                 LlmCreateInput(
                     model_path = paths.model_path,
                     config = ModelConfig(
-                        nCtx = 2048,
+                        nCtx = 1024,
                         nThreads = 4,
                         nThreadsBatch = 4,
-                        nBatch = 512,
-                        nUBatch = 256,
+                        nBatch = 256,
+                        nUBatch = 128,
                         nGpuLayers = -1
                     ),
-                    runtime_id = paths.runtime_id,
+                    // This is a GGUF model: select the documented llama.cpp plugin explicitly.
+                    // Do not trust model-manager metadata that may contain an invalid plugin id.
+                    runtime_id = "llama_cpp",
                     compute_unit = "npu"
                 )
             )
