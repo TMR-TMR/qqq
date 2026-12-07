@@ -491,7 +491,8 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                             Panel(fg, glass) {
                                 Text("Current action", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 Text(activityLabel, color = accent, fontSize = 11.sp)
-                                Text("Engine: llama.cpp · CPU inference", color = muted, fontSize = 10.sp)
+                                Text(if (useNpu) "Engine: Qualcomm GenieX · Hexagon NPU" else "Engine: llama.cpp · CPU inference", color = muted, fontSize = 10.sp)
+                                if (useNpu) Text(GenieXRuntime.lastProfile, color = accent, fontSize = 10.sp)
                                 Text("Output: tokens are streamed into the chat as they are generated", color = muted, fontSize = 10.sp)
                                 Text("This panel shows execution status, not internal model reasoning.", color = muted, fontSize = 9.sp)
                             }
