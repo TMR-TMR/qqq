@@ -370,7 +370,7 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
         generating = true
         activityLabel = "Preparing your prompt"
         scope.launch {
-            val prompt = history.takeLast(6).joinToString("\n") { if (it.role == "You") "User: " + it.text else "Assistant: " + it.text } + "\nAssistant:"
+            val prompt = history.takeLast(6).joinToString("\n") { if (it.role == "You") "User: " + it.text else "Assistant: " + it.text }
             activityLabel = "Generating response"
             val answer = withContext(Dispatchers.IO) {
                 runCatching {
