@@ -277,8 +277,10 @@ private fun QnetApp(activity: ComponentActivity) {
                                     }
                                     busy = false
                                     if (result == null) {
+                                        if (npuReady) GenieXRuntime.close()
+                                        npuReady = false
+                                        prefs.edit().putBoolean("npu_model_active", false).putString("active_model_uri", model.uri).apply()
                                         loaded = model.uri
-                                        prefs.edit().putString("active_model_uri", model.uri).apply()
                                         engine = "Loaded · llama.cpp CPU · " + threads + " threads"
                                         page = "Chat"
                                     } else { loaded = null; engine = result }
