@@ -101,7 +101,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_app_qnet_mobile_NativeLlama_nativeGenerateStreaming(JNIEnv * env, jobject, jstring prompt, jint max_tokens, jfloat temperature, jobject listener) {
     const char * chars = env->GetStringUTFChars(prompt, nullptr);
     if (!chars) return to_java(env, "Could not read prompt");
-    const std::string input(chars);
+    std::string input(chars);
     env->ReleaseStringUTFChars(prompt, chars);
 
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -109,6 +109,21 @@ Java_app_qnet_mobile_NativeLlama_nativeGenerateStreaming(JNIEnv * env, jobject, 
 
     llama_memory_clear(llama_get_memory(g_context), true);
     const llama_vocab * vocab = llama_model_get_vocab(g_model);
+
+    // Use the chat template embedded in the GGUF metadata (ChatML, Llama 3, etc.).
+    const char * chat_template = llama_model_chat_template(g_model, nullptr);
+    if (chat_template) {
+        llama_chat_message message = { "user", input.c_str() };
+        const int32_t needed = llama_chat_apply_template(chat_template, &message, 1, true, nullptr, 0);
+        if (needed > 0) {
+            std::vector<char> formatted(static_cast<size_t>(needed) + 1);
+            const int32_t written = llama_chat_apply_template(chat_template, &message, 1, true, formatted.data(), static_cast<int32_t>(formatted.size()));
+            if (written > 0) input.assign(formatted.data(), static_cast<size_t>(written));
+            else LOGE("Chat template formatting failed; falling back to plain prompt");
+        } else {
+            LOGE("GGUF chat template unsupported by llama.cpp; falling back to plain prompt");
+        }
+    }
 
     std::vector<llama_token> tokens(std::max<size_t>(input.size() + 16, 128));
     int32_t token_count = llama_tokenize(
