@@ -1,36 +1,44 @@
 # Qnet
 
-Qnet is an Android-first, local-AI application focused on on-device inference, transparent hardware capability reporting, and privacy.
+Qnet is an Android-first local-AI application focused on on-device inference, transparent hardware capability reporting, and privacy.
 
-## Current release: 0.2.0
+## Current development build: 0.3.0
 
-This release improves the local model library. GGUF imports are checked for the GGUF file signature, persisted across app restarts, deduplicated, and removable from the library.
+This build introduces the first native inference integration based on upstream llama.cpp v1.1.1, built from source for Android ARM64.
 
 | Area | Status |
 |---|---|
-| Android app foundation | Implemented |
 | Dark glass-style UI and navigation | Implemented |
 | Device profile using public Android APIs | Initial implementation |
-| GGUF file selection and header validation | Implemented |
-| Persistent model library and remove action | Implemented |
-| GGUF / llama.cpp inference | Not implemented yet |
-| GPU / NPU inference | Not implemented; compatibility research and device validation required |
+| GGUF import, header validation, persistent library | Implemented |
+| Native llama.cpp integration | Added; CI compilation and device runtime validation pending |
+| GGUF model loading | Implemented in native bridge; device/model validation pending |
+| Local text generation | Implemented in native bridge and chat UI; device/model validation pending |
+| GPU / NPU inference | Not implemented; current native configuration explicitly uses CPU |
 | Android assistant role | Not implemented |
-| Automated debug APK and source ZIP | Implemented |
-| Automatic GitHub prerelease on main pushes | Configured |
+| Automated APK and source ZIP releases | Implemented |
+
+## Inference notes
+
+- The native dependency is pinned to llama.cpp tag `v1.1.1`.
+- The first backend targets `arm64-v8a` and explicitly sets `n_gpu_layers = 0`; it is a CPU baseline.
+- The initial context window is 2048 tokens and generation is capped at 256 tokens in the chat UI.
+- Large models require sufficient free RAM and internal storage. Loading may fail or be terminated by Android on memory-constrained devices.
+- The app copies an imported model into its private app storage before passing a filesystem path to the native runtime.
+- The native bridge is not yet validated on a physical Android device. Successful CI compilation does not by itself prove that every GGUF architecture or model will run correctly.
 
 ## Build
 
-Open the repository in a recent stable Android Studio, allow Gradle sync, then run the `:app` configuration.
+Open the repository in Android Studio and allow Gradle sync. The build requires Android SDK 35, NDK 27.2.12479018, CMake 3.22.1, and Java 17. Gradle configures CMake, which fetches the pinned llama.cpp source.
 
-GitHub Actions builds a debug APK and exports the complete project ZIP. Pushes to `main` also publish a GitHub prerelease containing both files.
+GitHub Actions builds a debug APK and exports the complete source ZIP. Pushes to `main` publish a GitHub prerelease with both files.
 
 ## Package
 
 `app.qnet.mobile`
 
-## Important
+## Not yet implemented
 
-Qnet distinguishes between hardware physically present, APIs exposed to apps, and acceleration actually supported by a specific runtime/model. No inference backend or benchmark is reported as working until implemented and tested.
+GPU/NPU offload, Qualcomm QNN/HTP backend, advanced model compatibility checks, streamed token callbacks, cancellation, model management/cleanup, performance profiles, and Android assistant role.
 
-The original `qnet_fullsize_q.svg` launcher asset has not yet been added. The repository currently uses the default Android launcher icon; import the owner's SVG before finalizing branded launcher assets.
+The original `qnet_fullsize_q.svg` launcher asset has not yet been added. The repository currently uses the default Android launcher icon.
