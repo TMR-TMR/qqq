@@ -6,6 +6,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -76,6 +81,10 @@ private fun QnetApp(activity: ComponentActivity) {
     var page by remember { mutableStateOf("Chat") }
     var models by remember { mutableStateOf(loadModels(activity)) }
     var modelStatus by remember { mutableStateOf("GGUF files are checked before being added.") }
+    var engineStatus by remember { mutableStateOf("No model loaded. Import a GGUF model and load it for offline inference.") }
+    var loadedModelUri by remember { mutableStateOf<String?>(null) }
+    var loadingModel by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val isGguf = runCatching {
@@ -127,12 +136,44 @@ private fun QnetApp(activity: ComponentActivity) {
                 Header()
                 Spacer(Modifier.height(18.dp))
                 when (page) {
-                    "Chat" -> ChatScreen(models)
+                    "Chat" -> ChatScreen(loadedModelUri != null, engineStatus)
                     "Models" -> ModelsScreen(
                         models = models,
                         status = modelStatus,
+                        engineStatus = engineStatus,
+                        loading = loadingModel,
                         onImport = { picker.launch(arrayOf("*/*")) },
+                        onLoad = { model ->
+                            scope.launch {
+                                loadingModel = true
+                                engineStatus = "Copying model into app storage…"
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val folder = File(activity.filesDir, "models").apply { mkdirs() }
+                                        val safeName = model.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                        val target = File(folder, safeName)
+                                        activity.contentResolver.openInputStream(android.net.Uri.parse(model.uri))?.use { input ->
+                                            FileOutputStream(target).use { output -> input.copyTo(output) }
+                                        } ?: error("Android could not open this model file.")
+                                        NativeLlama.load(target.absolutePath)
+                                    }.getOrElse { it.message ?: "Model loading failed." }
+                                }
+                                loadingModel = false
+                                if (result == null) {
+                                    loadedModelUri = model.uri
+                                    engineStatus = "Loaded in llama.cpp • CPU backend • ARM64"
+                                } else {
+                                    loadedModelUri = null
+                                    engineStatus = result
+                                }
+                            }
+                        },
                         onRemove = { model ->
+                            if (loadedModelUri == model.uri) {
+                                scope.launch { withContext(Dispatchers.IO) { NativeLlama.nativeUnload() } }
+                                loadedModelUri = null
+                                engineStatus = "Loaded model was unloaded."
+                            }
                             models = models.filterNot { it.uri == model.uri }
                             saveModels(activity, models)
                             modelStatus = "Model removed from the library."
@@ -173,42 +214,86 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
 }
 
 @Composable
-private fun ChatScreen(models: List<LocalModel>) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+private data class ChatMessage(val role: String, val text: String)
+
+@Composable
+private fun ChatScreen(modelLoaded: Boolean, engineStatus: String) {
+    var draft by remember { mutableStateOf("") }
+    var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var generating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GlassCard {
             Text("Your private AI space", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
-            Text("Run language models directly on your device. Your prompts stay on your phone.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
-            Spacer(Modifier.height(15.dp))
+            Text("Run language models directly on your device. Prompts are processed locally by llama.cpp.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(Color(0xFFFFC66D), CircleShape))
+                Box(Modifier.size(8.dp).background(if (modelLoaded) Color(0xFF8FE5D5) else Color(0xFFFFC66D), CircleShape))
                 Spacer(Modifier.width(8.dp))
-                Text(if (models.isEmpty()) "No model selected" else "${models.size} model file(s) imported", color = Color(0xFFFFD18B), fontSize = 12.sp)
+                Text(if (modelLoaded) "Model ready • CPU inference" else "Model not loaded", color = if (modelLoaded) Color(0xFF8FE5D5) else Color(0xFFFFD18B), fontSize = 12.sp)
             }
         }
         GlassCard(Modifier.weight(1f)) {
             Text("Conversation", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("✧", color = Accent, fontSize = 42.sp)
-                    Text("A clean slate", fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.height(5.dp))
-                    Text("Import a compatible GGUF model to prepare your first local conversation.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-                    Spacer(Modifier.height(10.dp))
-                    Text("Inference engine is not connected yet.", color = Color(0xFFFFC66D), fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            if (messages.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(if (modelLoaded) "Your local conversation starts here." else engineStatus, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    items(messages) { message ->
+                        Column(Modifier.fillMaxWidth().background(
+                            if (message.role == "You") Accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f),
+                            RoundedCornerShape(14.dp)
+                        ).padding(11.dp)) {
+                            Text(message.role, color = if (message.role == "You") Accent else Color(0xFF8FE5D5), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(3.dp))
+                            Text(message.text, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp)
+                        }
+                    }
+                    if (generating) item { Text("Generating locally…", color = Muted, fontSize = 11.sp) }
                 }
             }
         }
         GlassCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Message Qnet…", color = Muted, modifier = Modifier.weight(1f), fontSize = 14.sp)
-                Box(Modifier.background(Accent.copy(alpha = 0.22f), CircleShape).padding(horizontal = 14.dp, vertical = 9.dp)) {
-                    Text("➤", color = Accent)
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Message Qnet…") },
+                    enabled = modelLoaded && !generating,
+                    maxLines = 4
+                )
+                Button(
+                    enabled = modelLoaded && !generating && draft.isNotBlank(),
+                    onClick = {
+                        val question = draft.trim()
+                        draft = ""
+                        val updated = messages + ChatMessage("You", question)
+                        messages = updated
+                        generating = true
+                        scope.launch {
+                            val prompt = updated.takeLast(8).joinToString("\n") {
+                                if (it.role == "You") "User: \${it.text}" else "Assistant: \${it.text}"
+                            } + "\nAssistant:"
+                            val answer = withContext(Dispatchers.IO) {
+                                runCatching { NativeLlama.generate(prompt, 256, 0.7f) }
+                                    .getOrElse { "Inference error: \${it.message ?: "unknown error"}" }
+                            }
+                            messages = messages + ChatMessage("Qnet", answer.ifBlank { "(No text generated.)" })
+                            generating = false
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 15.dp, vertical = 13.dp)
+                ) { Text("Send") }
             }
-            Spacer(Modifier.height(7.dp))
-            Text("Chat becomes available when a real inference backend is integrated.", color = Muted, fontSize = 10.sp)
+            Spacer(Modifier.height(5.dp))
+            Text(if (modelLoaded) "Offline inference • llama.cpp • CPU" else "Load a GGUF model in Models to start chatting.", color = Muted, fontSize = 10.sp)
         }
     }
 }
@@ -217,36 +302,45 @@ private fun ChatScreen(models: List<LocalModel>) {
 private fun ModelsScreen(
     models: List<LocalModel>,
     status: String,
+    engineStatus: String,
+    loading: Boolean,
     onImport: () -> Unit,
+    onLoad: (LocalModel) -> Unit,
     onRemove: (LocalModel) -> Unit
 ) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Model library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Import GGUF files. Qnet verifies the file header and remembers your library across app restarts.", color = Muted, fontSize = 12.sp)
+        Text("Import GGUF files, then load one into the native llama.cpp CPU engine.", color = Muted, fontSize = 12.sp)
         GlassCard {
             Text("Import a model", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
-            Text("Choose a GGUF file. Other formats are rejected.", color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.height(14.dp))
+            Text("Choose a GGUF file. Qnet checks its signature and stores a persistent file reference.", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(12.dp))
             Button(onClick = onImport, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) {
                 Text("＋  Choose model file")
             }
         }
         Text(status, color = if (status.startsWith("GGUF file added")) Color(0xFF8FE5D5) else Muted, fontSize = 11.sp)
+        GlassCard {
+            Text("Inference engine", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Spacer(Modifier.height(5.dp))
+            Text(engineStatus, color = if (engineStatus.startsWith("Loaded")) Color(0xFF8FE5D5) else Muted, fontSize = 11.sp)
+        }
         if (models.isEmpty()) {
             GlassCard { Text("No imported models yet", color = Muted, fontSize = 13.sp) }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(models) { model ->
                     GlassCard {
                         Text(model.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Spacer(Modifier.height(4.dp))
-                        Text("${model.size}  •  Imported file", color = Muted, fontSize = 11.sp)
-                        Spacer(Modifier.height(5.dp))
-                        Text("Not loaded — inference backend pending", color = Color(0xFFFFC66D), fontSize = 10.sp)
+                        Text("\${model.size}  •  GGUF file", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(8.dp))
-                        OutlinedButton(onClick = { onRemove(model) }) {
-                            Text("Remove from library")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onLoad(model) }, enabled = !loading, modifier = Modifier.weight(1f)) {
+                                Text(if (loading) "Loading…" else "Load for chat")
+                            }
+                            OutlinedButton(onClick = { onRemove(model) }) { Text("Remove") }
                         }
                     }
                 }
@@ -308,7 +402,7 @@ private fun SettingsScreen() {
         GlassCard {
             Text("About Qnet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(5.dp))
-            Text("Version 0.1.0 • Early development build", color = Muted, fontSize = 12.sp)
+            Text("Version 0.3.0 • Native CPU inference preview", color = Muted, fontSize = 12.sp)
         }
     }
 }
