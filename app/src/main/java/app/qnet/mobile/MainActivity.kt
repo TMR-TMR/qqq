@@ -208,7 +208,7 @@ private fun QnetApp(activity: ComponentActivity) {
                     Header(fg, muted, accent, models.size)
                     Spacer(Modifier.height(10.dp))
                     when (page) {
-                        "Chat" -> ChatScreen(conversation, { conversation = it }, loaded != null, engine, fg, muted, glass, accent, { page = "Settings" })
+                        "Chat" -> ChatScreen(activity, conversation, { conversation = it }, loaded != null, engine, fg, muted, glass, accent, { page = "Settings" })
                         "Models" -> ModelsScreen(activity, models, note, engine, busy, dlName, dlProgress, dlText, fg, muted, glass, accent,
                             { picker.launch(arrayOf("*/*")) },
                             { item ->
@@ -349,8 +349,16 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
 }
 
 @Composable
-private fun ChatScreen(messages: List<Message>, setMessages: (List<Message>) -> Unit, loaded: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, openSettings: () -> Unit) {
+private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, setMessages: (List<Message>) -> Unit, loaded: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, openSettings: () -> Unit) {
     var draft by remember { mutableStateOf("") }
+    var attachments by remember { mutableStateOf(listOf<QnetDocument>()) }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val item = runCatching { DocumentReader.read(activity, uri) }
+                .getOrElse { QnetDocument("File", "Unreadable", warning = it.message ?: "Could not read file.") }
+            attachments = attachments.filterNot { it.name == item.name } + item
+        }
+    }
     var generating by remember { mutableStateOf(false) }
     var activityLabel by remember { mutableStateOf("Preparing your prompt") }
     var showActions by remember { mutableStateOf(false) }
@@ -365,8 +373,14 @@ private fun ChatScreen(messages: List<Message>, setMessages: (List<Message>) -> 
         val q = draft.trim()
         if (q.isEmpty() || !loaded || generating) return
         draft = ""
-        val history = messages + Message("You", q)
+        val docs = attachments.joinToString("\n\n") { doc ->
+            if (doc.isReadable) "[Attached ${doc.type}: ${doc.name}]\n${doc.text}"
+            else "[Attached ${doc.type}: ${doc.name}]\n${doc.warning}"
+        }
+        val userText = if (docs.isBlank()) q else "$q\n\n$docs"
+        val history = messages + Message("You", userText)
         setMessages(history + Message("Qnet", ""))
+        attachments = emptyList()
         generating = true
         activityLabel = "Preparing your prompt"
         scope.launch {
@@ -433,10 +447,24 @@ private fun ChatScreen(messages: List<Message>, setMessages: (List<Message>) -> 
             }
         }
         Column(Modifier.fillMaxWidth().background(glass, RoundedCornerShape(23.dp)).border(1.dp, fg.copy(alpha = .12f), RoundedCornerShape(23.dp)).padding(8.dp)) {
+            if (attachments.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    attachments.forEach { doc ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(doc.name, color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(if (doc.isReadable) "${doc.type} · text extracted" else doc.warning, color = if (doc.isReadable) muted else Color(0xFFE0A14B), fontSize = 9.sp, maxLines = 2)
+                            }
+                            Text("×", color = muted, modifier = Modifier.clickable { attachments = attachments - doc }.padding(8.dp))
+                        }
+                    }
+                }
+            }
             OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = { Text("Message Qnet…", color = muted) }, enabled = loaded && !generating, maxLines = 5, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }), textStyle = androidx.compose.ui.text.TextStyle(color = fg, fontSize = 15.sp, lineHeight = 22.sp), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = fg, unfocusedTextColor = fg, disabledTextColor = muted, focusedBorderColor = accent, unfocusedBorderColor = muted.copy(alpha = .55f), cursorColor = accent, focusedPlaceholderColor = muted, unfocusedPlaceholderColor = muted))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ready to generate", color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                Button(onClick = { send() }, enabled = loaded && draft.isNotBlank() && !generating, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("↑") }
+                TextButton(onClick = { documentPicker.launch(arrayOf("*/*")) }, enabled = !generating) { Text("＋ Attach", color = accent) }
+                Text(if (loaded) "Ready" else "Load a model first", color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                Button(onClick = { send() }, enabled = loaded && (draft.isNotBlank() || attachments.any { it.isReadable }) && !generating, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("↑") }
             }
         }
     }
