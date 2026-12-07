@@ -2,13 +2,13 @@
 
 Qnet is an Android-first local-AI workspace focused on on-device inference, transparent hardware capability reporting, and a polished Liquid Glass-inspired interface.
 
-## Current development build: 0.5.0
+## Current development build: 0.6.0
 
 | Area | Status |
 |---|---|
 | First-launch setup | Animated onboarding with appearance and compute preferences |
 | Appearance | System light/dark mode plus Liquid Glass, Material You, Qnet Dark and Clean Light |
-| Chat UI | Conversation layout, animated message entrance, streaming token output and expandable execution-status details |
+| Chat UI | Higher-contrast message surfaces, larger typography, streaming token output and expandable execution-status details |\n| Document attachments | TXT, Markdown, CSV, JSON, XML, HTML and DOCX text extraction directly from the chat composer |
 | Chat settings | Quick settings shortcut in the chat header |
 | Model catalog | Qwen2.5, Llama 3.2 1B and SmolLM2 GGUF text models |
 | User model import | GGUF header validation and persistent library |
@@ -19,7 +19,7 @@ Qnet is an Android-first local-AI workspace focused on on-device inference, tran
 | Compute controls | CPU thread limit and saver/balanced/performance profiles |
 | Image / video / music generation | Separate runtimes are not integrated yet; categories show their current status |
 | Documents | Text models can draft content; DOCX/PDF export workflows are not integrated yet |
-| GPU / NPU inference | Not implemented; no acceleration is claimed |
+| GPU / NPU inference | Not implemented in this build; no acceleration is claimed |
 | Qualcomm QNN / HTP | Not implemented |
 | Android assistant role | Not implemented |
 | APK and source ZIP releases | GitHub Actions workflow |
@@ -36,7 +36,7 @@ Generation is performed on a background dispatcher so the UI remains responsive.
 
 The expandable activity panel reports high-level execution status such as prompt preparation and token generation. It does not expose hidden chain-of-thought or private internal reasoning.
 
-The native baseline is CPU-only. Generation speed depends on model size, quantization, thermal state, and available RAM. The current chat history is held in memory and is not yet persisted as separate conversations. Stop-generation cancellation is not implemented yet.
+The native baseline is CPU-only. The 0.6.0 mobile profile defaults to at most four inference worker threads, a 1,024-token context, and a 256-token batch; this is a conservative tuning change, not a measured speed guarantee. Generation speed depends on model size, quantization, thermal state, and available RAM. The current chat history is held in memory and is not yet persisted as separate conversations. Stop-generation cancellation is not implemented yet.
 
 ## Appearance and device behavior
 
@@ -46,13 +46,13 @@ CPU thread settings are passed to llama.cpp when a model is loaded. They do not 
 
 ## Media generation roadmap
 
-Image, video and music generation require separate inference runtimes and model formats; they cannot be enabled merely by adding those weights to the current llama.cpp text-model loader. The model library exposes these categories as planned capabilities but does not claim that they already work. Document drafting can use a text model; export to DOCX/PDF remains future work.
+Image, video and music generation still require dedicated inference runtimes and model formats; these assets are not yet downloadable from the current catalog and cannot be loaded by the text-only llama.cpp engine. Document drafting can use a text model; export to DOCX/PDF remains future work.
 
 ## Important limitations
 
 - The updated build still requires validation on a physical phone, including actual generation time and memory use on the target device.
 - Not every GGUF chat template is supported by the pinned llama.cpp version.
-- Stop-generation cancellation, persistent multi-chat history, resumable downloads, automatic thermal throttling, and detailed GPU/NPU probing are not implemented.
+- PDF text extraction/OCR, image/audio/video understanding, stop-generation cancellation, persistent multi-chat history, resumable downloads, automatic thermal throttling, and GPU/NPU inference are not implemented.
 - Large models can exhaust available RAM or storage.
 - The original `qnet_fullsize_q.svg` launcher asset has not yet been added.
 
@@ -61,3 +61,4 @@ Image, video and music generation require separate inference runtimes and model 
 Open the repository in Android Studio and allow Gradle sync. Build requirements: Android SDK 35, NDK 27.2.12479018, CMake 3.22.1, and Java 17.
 
 Package: `app.qnet.mobile`
+\n## Qualcomm NPU roadmap\n\nThe target Snapdragon 8 Elite Gen 5 (SM8850 / Hexagon v81) is listed by Qualcomm and Google as a supported platform for Qualcomm AI Engine Direct / LiteRT QNN HTP. Qnet does not yet package the required runtime libraries, converted model artifacts, or an LLM execution backend. This is a separate integration milestone and must be validated on the physical OPPO device before it can be marked supported.\n
