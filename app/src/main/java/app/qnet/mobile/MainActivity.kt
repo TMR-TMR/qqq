@@ -38,6 +38,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -287,7 +288,15 @@ private fun QnetApp(activity: ComponentActivity) {
 
 @Composable
 private fun Panel(fg: Color, glass: Color, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().background(glass, RoundedCornerShape(24.dp)).border(1.dp, fg.copy(alpha = .11f), RoundedCornerShape(24.dp)).padding(15.dp), content = content)
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        modifier.fillMaxWidth()
+            .shadow(18.dp, shape, clip = false)
+            .background(Brush.linearGradient(listOf(glass.copy(alpha = .98f), glass)), shape)
+            .border(1.dp, Brush.linearGradient(listOf(fg.copy(alpha = .25f), Color.Transparent, fg.copy(alpha = .07f))), shape)
+            .padding(15.dp),
+        content = content
+    )
 }
 @Composable
 private fun Header(fg: Color, muted: Color, accent: Color, count: Int) {
@@ -406,6 +415,8 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
 private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note: String, engine: String, busy: Boolean, dlName: String?, dlProgress: Float, dlText: String,
     fg: Color, muted: Color, glass: Color, accent: Color, importModel: () -> Unit, download: (Catalog) -> Unit, cancel: () -> Unit, load: (Model) -> Unit, remove: (Model) -> Unit) {
     var search by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Text") }
+    val categories = listOf("Text", "Image", "Video", "Music", "Documents")
     Column(Modifier.fillMaxSize()) {
         Text("Models", color = fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text("Discover, download and manage local models", color = muted, fontSize = 10.sp)
@@ -414,14 +425,37 @@ private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note:
             if (dlName != null) { LinearProgressIndicator(progress = { dlProgress }, Modifier.fillMaxWidth().padding(vertical = 7.dp)); Text(dlText, color = muted, fontSize = 10.sp); TextButton(onClick = cancel) { Text("Cancel download") } }
             else Text(dlText, color = muted, fontSize = 10.sp)
         }
-        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search catalog…") }, singleLine = true)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            categories.forEach { item ->
+                Text(item, color = if (category == item) Color.White else muted, fontSize = 11.sp,
+                    modifier = Modifier.background(if (category == item) accent else glass, CircleShape).clickable { category = item }.padding(horizontal = 14.dp, vertical = 9.dp))
+            }
+        }
+        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search catalog…") }, singleLine = true, enabled = category == "Text")
         Spacer(Modifier.height(7.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Text("Qnet model catalog", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text("Downloads happen inside Qnet. Model files are hosted publicly on Hugging Face.", color = muted, fontSize = 10.sp) }
-            items(modelCatalog.filter { it.name.contains(search, true) }) { item ->
-                Panel(fg, glass) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(item.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(item.size, color = accent, fontSize = 10.sp) }; Button(onClick = { download(item) }, enabled = dlName == null && models.none { it.name == item.name }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) { Text(if (models.any { it.name == item.name }) "Added" else "↓ Get") } }
-                    Text(item.detail, color = muted, fontSize = 10.sp)
+            if (category == "Text") {
+                item { Text("Language models", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text("GGUF models supported by the current llama.cpp engine.", color = muted, fontSize = 10.sp) }
+                items(modelCatalog.filter { it.name.contains(search, true) }) { item ->
+                    Panel(fg, glass) {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(item.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(item.size, color = accent, fontSize = 10.sp) }; Button(onClick = { download(item) }, enabled = dlName == null && models.none { it.name == item.name }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) { Text(if (models.any { it.name == item.name }) "Added" else "↓ Get") } }
+                        Text(item.detail, color = muted, fontSize = 10.sp)
+                    }
+                }
+            } else {
+                item {
+                    val description = when (category) {
+                        "Image" -> "Image generation needs a dedicated diffusion runtime and compatible image weights. This engine is not connected yet."
+                        "Video" -> "Video generation requires a separate video pipeline, large model files and device-specific acceleration. Not available in this build."
+                        "Music" -> "Music and audio generation need a dedicated audio model runtime. Not available in this build."
+                        else -> "Text models can draft document content now. DOCX/PDF export and document-specific model workflows are still being built."
+                    }
+                    Panel(fg, glass) {
+                        Text(category + " workspace", color = fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text(description, color = muted, fontSize = 12.sp, lineHeight = 18.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(if (category == "Documents") "Draft with a text model →" else "Runtime integration planned", color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
             item { Row(verticalAlignment = Alignment.CenterVertically) { Text("My library", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); TextButton(onClick = importModel) { Text("＋ Import GGUF") } }; Text(note, color = muted, fontSize = 10.sp) }
