@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -352,6 +353,10 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
     var generating by remember { mutableStateOf(false) }
     var activityLabel by remember { mutableStateOf("Preparing your prompt") }
     var showActions by remember { mutableStateOf(false) }
+    val chatListState = rememberLazyListState()
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
+        if (messages.isNotEmpty()) chatListState.animateScrollToItem(messages.size - 1)
+    }
     val pulse = rememberInfiniteTransition(label = "qnet-generation")
     val pulseAlpha by pulse.animateFloat(initialValue = .45f, targetValue = 1f, animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     val scope = rememberCoroutineScope()
@@ -397,7 +402,7 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
                     Text("What can I help with?", color = fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(if (loaded) "Ask anything to get started." else "Open Models and download your first model.", color = muted, fontSize = 11.sp)
                 }
-            } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            } else LazyColumn(state = chatListState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(messages) { m ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "You") Alignment.End else Alignment.Start) {
                         Text(if (m.role == "You") "YOU" else "QNET", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
