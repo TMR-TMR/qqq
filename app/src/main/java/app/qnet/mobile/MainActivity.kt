@@ -294,7 +294,7 @@ private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color,
             }
         }
         Column(Modifier.fillMaxWidth().background(glass, RoundedCornerShape(23.dp)).border(1.dp, fg.copy(alpha = .12f), RoundedCornerShape(23.dp)).padding(8.dp)) {
-            OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = { Text("Message Qnet…") }, enabled = loaded && !generating, maxLines = 5, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = androidx.compose.ui.text.input.KeyboardActions(onSend = { send() }))
+            OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = { Text("Message Qnet…") }, enabled = loaded && !generating, maxLines = 5, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }))
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Local model · Private", color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Button(onClick = { send() }, enabled = loaded && draft.isNotBlank() && !generating, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("↑") } }
         }
     }
