@@ -12,9 +12,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -296,6 +298,7 @@ private fun Panel(fg: Color, glass: Color, modifier: Modifier = Modifier, conten
     Column(
         modifier.fillMaxWidth()
             .shadow(18.dp, shape, clip = false)
+            .animateContentSize(tween(240, easing = FastOutSlowInEasing))
             .background(Brush.linearGradient(listOf(glass.copy(alpha = .98f), glass)), shape)
             .border(1.dp, Brush.linearGradient(listOf(fg.copy(alpha = .25f), Color.Transparent, fg.copy(alpha = .07f))), shape)
             .padding(15.dp),
@@ -421,7 +424,7 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                 items(messages) { m ->
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "You") Alignment.End else Alignment.Start) {
                         Text(if (m.role == "You") "YOU" else "QNET", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        AnimatedVisibility(visible = true, enter = fadeIn(tween(220)) + slideInVertically(initialOffsetY = { it / 5 })) {
+                        AnimatedVisibility(visible = true, enter = fadeIn(tween(260)) + slideInVertically(initialOffsetY = { it / 7 }) + scaleIn(initialScale = .985f, animationSpec = tween(260))) {
                             Text(m.text, color = fg, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.widthIn(max = 330.dp).background(if (m.role == "You") accent.copy(alpha = .20f) else glass.copy(alpha = .50f), RoundedCornerShape(18.dp)).border(1.dp, fg.copy(alpha = .10f), RoundedCornerShape(18.dp)).padding(13.dp))
                         }
                     }
