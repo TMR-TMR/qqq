@@ -1,16 +1,12 @@
 package app.qnet.mobile
 
 import android.app.ActivityManager
+import android.app.DownloadManager
 import android.content.Context
-import android.os.Build
-import android.os.Bundle
-import android.os.Process
+import android.database.Cursor
+import android.net.Uri
+import android.os.*
 import android.provider.OpenableColumns
-import java.io.File
-import java.io.FileOutputStream
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -23,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,391 +28,359 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
-private val Bg = Color(0xFF080B13)
-private val Glass = Color(0xFF171E2D).copy(alpha = 0.78f)
-private val Stroke = Color.White.copy(alpha = 0.10f)
-private val Accent = Color(0xFF9B8CFF)
-private val Muted = Color(0xFF9AA5B8)
+private enum class QTheme(val label: String) { LIQUID("Liquid Glass"), MATERIAL("Material You"), DARK("Qnet Dark"), LIGHT("Clean Light") }
+private enum class Profile(val label: String, val hint: String) {
+    SAVER("Energy saver", "Lower CPU use and heat"), BALANCED("Balanced", "Recommended everyday mode"), PERFORMANCE("Performance", "More CPU threads and higher heat")
+}
+private data class Model(val name: String, val size: String, val uri: String, val source: String = "Imported")
+private data class Catalog(val name: String, val size: String, val detail: String, val url: String, val file: String)
+private data class Message(val role: String, val text: String)
+
+private val modelCatalog = listOf(
+    Catalog("Qwen2.5 0.5B Instruct", "≈ 400 MB · Q4_K_M", "Small starter model for quick tests and simple tasks.",
+        "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf", "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf"),
+    Catalog("Qwen2.5 1.5B Instruct", "≈ 1.1 GB · Q4_K_M", "A stronger compact model for everyday local chat.",
+        "https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf", "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf"),
+    Catalog("Qwen2.5 3B Instruct", "≈ 2.0 GB · Q4_K_M", "More capable, but requires more free RAM.",
+        "https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/main/Qwen2.5-3B-Instruct-Q4_K_M.gguf", "Qwen2.5-3B-Instruct-Q4_K_M.gguf")
+)
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent { QnetApp(this) }
-    }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { QnetApp(this) } }
 }
 
-private data class LocalModel(val name: String, val size: String, val uri: String)
-
-private fun loadModels(context: Context): List<LocalModel> = runCatching {
-    val raw = context.getSharedPreferences("qnet_models", Context.MODE_PRIVATE)
-        .getString("items", "[]") ?: "[]"
-    val array = org.json.JSONArray(raw)
-    (0 until array.length()).mapNotNull { index ->
-        val item = array.optJSONObject(index) ?: return@mapNotNull null
-        LocalModel(
-            item.optString("name"),
-            item.optString("size"),
-            item.optString("uri")
-        ).takeIf { it.uri.isNotBlank() }
+private fun readModels(c: Context): List<Model> = runCatching {
+    val a = org.json.JSONArray(c.getSharedPreferences("qnet_models", 0).getString("items", "[]"))
+    (0 until a.length()).mapNotNull { i ->
+        val o = a.optJSONObject(i) ?: return@mapNotNull null
+        Model(o.optString("name"), o.optString("size"), o.optString("uri"), o.optString("source", "Imported")).takeIf { it.uri.isNotBlank() }
     }
 }.getOrDefault(emptyList())
 
-private fun saveModels(context: Context, models: List<LocalModel>) {
-    val array = org.json.JSONArray()
-    models.forEach { model ->
-        array.put(org.json.JSONObject().apply {
-            put("name", model.name)
-            put("size", model.size)
-            put("uri", model.uri)
-        })
-    }
-    context.getSharedPreferences("qnet_models", Context.MODE_PRIVATE)
-        .edit().putString("items", array.toString()).apply()
+private fun writeModels(c: Context, models: List<Model>) {
+    val a = org.json.JSONArray()
+    models.forEach { m -> a.put(org.json.JSONObject().put("name", m.name).put("size", m.size).put("uri", m.uri).put("source", m.source)) }
+    c.getSharedPreferences("qnet_models", 0).edit().putString("items", a.toString()).apply()
 }
 
 @Composable
 private fun QnetApp(activity: ComponentActivity) {
+    val prefs = remember { activity.getSharedPreferences("qnet_settings", 0) }
+    var setup by remember { mutableStateOf(!prefs.getBoolean("done", false)) }
     var page by remember { mutableStateOf("Chat") }
-    var models by remember { mutableStateOf(loadModels(activity)) }
-    var modelStatus by remember { mutableStateOf("GGUF files are checked before being added.") }
-    var engineStatus by remember { mutableStateOf("No model loaded. Import a GGUF model and load it for offline inference.") }
-    var loadedModelUri by remember { mutableStateOf<String?>(null) }
-    var loadingModel by remember { mutableStateOf(false) }
+    var models by remember { mutableStateOf(readModels(activity)) }
+    var theme by remember { mutableStateOf(runCatching { QTheme.valueOf(prefs.getString("theme", "LIQUID")!!) }.getOrDefault(QTheme.LIQUID)) }
+    var profile by remember { mutableStateOf(runCatching { Profile.valueOf(prefs.getString("profile", "BALANCED")!!) }.getOrDefault(Profile.BALANCED)) }
+    var threads by remember { mutableIntStateOf(prefs.getInt("threads", Runtime.getRuntime().availableProcessors().coerceIn(1, 8))) }
+    var note by remember { mutableStateOf("Choose a model below or import a GGUF file.") }
+    var engine by remember { mutableStateOf("No model loaded") }
+    var loaded by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var dlId by remember { mutableStateOf<Long?>(null) }
+    var dlName by remember { mutableStateOf<String?>(null) }
+    var dlProgress by remember { mutableFloatStateOf(0f) }
+    var dlText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val isGguf = runCatching {
-                activity.contentResolver.openInputStream(uri)?.use { stream ->
-                    val magic = ByteArray(4)
-                    stream.read(magic) == 4 && magic.contentEquals("GGUF".toByteArray(Charsets.US_ASCII))
-                } ?: false
-            }.getOrDefault(false)
-            if (!isGguf) {
-                modelStatus = "This file is not a valid GGUF file (missing GGUF header)."
+            val valid = runCatching { activity.contentResolver.openInputStream(uri)?.use { s -> val b = ByteArray(4); s.read(b) == 4 && b.contentEquals("GGUF".toByteArray()) } ?: false }.getOrDefault(false)
+            if (!valid) note = "Not a GGUF file: header check failed."
+            else {
+                runCatching { activity.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                val meta = activity.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    c.moveToFirst()
+                    val ni = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); val si = c.getColumnIndex(OpenableColumns.SIZE)
+                    val name = if (ni >= 0) c.getString(ni) else "Imported GGUF"
+                    val bytes = if (si >= 0) c.getLong(si) else -1L
+                    name to if (bytes > 0) "%.2f GB".format(bytes / 1073741824.0) else "Unknown size"
+                } ?: ("Imported GGUF" to "Unknown size")
+                if (models.none { it.uri == uri.toString() }) { models = models + Model(meta.first, meta.second, uri.toString()); writeModels(activity, models); note = "Model added to library." }
+                else note = "This model is already in your library."
+            }
+        }
+    }
+
+    val bg = when (theme) {
+        QTheme.LIQUID -> listOf(Color(0xFF090D19), Color(0xFF19243B), Color(0xFF101A24))
+        QTheme.MATERIAL -> listOf(Color(0xFF101820), Color(0xFF203337), Color(0xFF18212C))
+        QTheme.DARK -> listOf(Color(0xFF050505), Color(0xFF171717), Color(0xFF0C0C0C))
+        QTheme.LIGHT -> listOf(Color(0xFFE7EDF5), Color(0xFFDCE7F4), Color(0xFFF4F6FA))
+    }
+    val fg = if (theme == QTheme.LIGHT) Color(0xFF18202C) else Color.White
+    val muted = if (theme == QTheme.LIGHT) Color(0xFF657184) else Color(0xFFAAB5C7)
+    val glass = if (theme == QTheme.LIGHT) Color.White.copy(alpha = .78f) else Color.White.copy(alpha = if (theme == QTheme.LIQUID) .12f else .075f)
+    val accent = when (theme) { QTheme.MATERIAL -> Color(0xFF80CBC4); QTheme.DARK -> Color(0xFFB7A2FF); QTheme.LIGHT -> Color(0xFF536DCE); else -> Color(0xFFB7A2FF) }
+
+    MaterialTheme(colorScheme = if (theme == QTheme.LIGHT) lightColorScheme(primary = accent) else darkColorScheme(primary = accent)) {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(bg))) {
+            if (theme == QTheme.LIQUID) Box(Modifier.align(Alignment.TopEnd).padding(top = 55.dp, end = 12.dp).size(190.dp).background(accent.copy(alpha = .18f), CircleShape).blur(75.dp))
+            if (setup) {
+                SetupScreen(fg, muted, glass, accent, theme, profile, threads,
+                    { theme = it; prefs.edit().putString("theme", it.name).apply() },
+                    { profile = it; prefs.edit().putString("profile", it.name).apply() },
+                    { threads = it; prefs.edit().putInt("threads", it).apply() },
+                    { setup = false; prefs.edit().putBoolean("done", true).apply(); page = "Models" })
             } else {
-                runCatching {
-                    activity.contentResolver.takePersistableUriPermission(
-                        uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                }
-                val name = activity.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
-                } ?: "Local model"
-                val size = activity.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    val index = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (index >= 0 && cursor.moveToFirst()) {
-                        val bytes = cursor.getLong(index)
-                        if (bytes > 0) "%.2f GB".format(bytes / 1_073_741_824.0) else "Unknown size"
-                    } else "Unknown size"
-                } ?: "Unknown size"
-                if (models.any { it.uri == uri.toString() }) {
-                    modelStatus = "This model is already in your library."
-                } else {
-                    models = models + LocalModel(name, size, uri.toString())
-                    saveModels(activity, models)
-                    modelStatus = "GGUF file added. It is saved in your library for the next launch."
-                }
-            }
-        }
-    }
-
-    MaterialTheme(colorScheme = darkColorScheme(
-        background = Bg, surface = Glass, primary = Accent, onBackground = Color.White,
-        onSurface = Color.White, secondary = Color(0xFF71D9CF)
-    )) {
-        Box(Modifier.fillMaxSize().background(
-            Brush.linearGradient(listOf(Color(0xFF141B31), Bg, Color(0xFF101A20)))
-        )) {
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 42.dp, end = 20.dp).size(170.dp)
-                .background(Accent.copy(alpha = 0.12f), CircleShape).blur(65.dp))
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp)) {
-                Header()
-                Spacer(Modifier.height(18.dp))
-                when (page) {
-                    "Chat" -> ChatScreen(loadedModelUri != null, engineStatus)
-                    "Models" -> ModelsScreen(
-                        models = models,
-                        status = modelStatus,
-                        engineStatus = engineStatus,
-                        loading = loadingModel,
-                        onImport = { picker.launch(arrayOf("*/*")) },
-                        onLoad = { model ->
-                            scope.launch {
-                                loadingModel = true
-                                engineStatus = "Copying model into app storage…"
-                                val result = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val folder = File(activity.filesDir, "models").apply { mkdirs() }
-                                        val safeName = model.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                                        val target = File(folder, safeName)
-                                        activity.contentResolver.openInputStream(android.net.Uri.parse(model.uri))?.use { input ->
-                                            FileOutputStream(target).use { output -> input.copyTo(output) }
-                                        } ?: error("Android could not open this model file.")
-                                        NativeLlama.load(target.absolutePath)
-                                    }.getOrElse { it.message ?: "Model loading failed." }
+                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+                    Header(fg, muted, accent, models.size)
+                    Spacer(Modifier.height(10.dp))
+                    when (page) {
+                        "Chat" -> ChatScreen(loaded != null, engine, fg, muted, glass, accent)
+                        "Models" -> ModelsScreen(activity, models, note, engine, busy, dlName, dlProgress, dlText, fg, muted, glass, accent,
+                            { picker.launch(arrayOf("*/*")) },
+                            { item ->
+                                if (dlId == null) {
+                                    val req = DownloadManager.Request(Uri.parse(item.url)).setTitle(item.name).setDescription("Downloading model inside Qnet")
+                                        .setMimeType("application/octet-stream").setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                        .setAllowedOverMetered(true).setAllowedOverRoaming(false)
+                                        .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, item.file)
+                                    val dm = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                    val id = dm.enqueue(req); dlId = id; dlName = item.name; dlProgress = 0f; dlText = "Starting download…"
+                                    scope.launch {
+                                        while (dlId == id) {
+                                            var finished = false
+                                            dm.query(DownloadManager.Query().setFilterById(id))?.use { c: Cursor ->
+                                                if (c.moveToFirst()) {
+                                                    val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                                                    val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                                                    val state = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                                                    if (total > 0) dlProgress = done.toFloat() / total
+                                                    if (state == DownloadManager.STATUS_SUCCESSFUL) {
+                                                        val file = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), item.file)
+                                                        if (file.exists() && file.length() > 0) {
+                                                            val model = Model(item.name, item.size, Uri.fromFile(file).toString(), "Qnet catalog")
+                                                            models = models.filterNot { it.name == model.name } + model; writeModels(activity, models)
+                                                            dlText = "Download complete. Added to your library."
+                                                        } else dlText = "Downloaded file could not be located."
+                                                        finished = true
+                                                    } else if (state == DownloadManager.STATUS_FAILED) {
+                                                        dlText = "Download failed. Android error code " + c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)); finished = true
+                                                    } else dlText = if (total > 0) "Downloading " + (dlProgress * 100).toInt() + "%" else "Connecting to host…"
+                                                }
+                                            }
+                                            if (finished) { dlId = null; dlName = null; break }
+                                            delay(900)
+                                        }
+                                    }
                                 }
-                                loadingModel = false
-                                if (result == null) {
-                                    loadedModelUri = model.uri
-                                    engineStatus = "Loaded in llama.cpp • CPU backend • ARM64"
-                                } else {
-                                    loadedModelUri = null
-                                    engineStatus = result
+                            },
+                            { dlId?.let { (activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(it) }; dlId = null; dlName = null; dlText = "Download cancelled." },
+                            { model ->
+                                scope.launch {
+                                    busy = true; engine = "Preparing model…"
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            val target = File(File(activity.filesDir, "models").apply { mkdirs() }, model.name.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+                                            activity.contentResolver.openInputStream(Uri.parse(model.uri))?.use { input -> FileOutputStream(target).use { output -> input.copyTo(output) } } ?: error("Unable to read model.")
+                                            NativeLlama.load(target.absolutePath, threads)
+                                        }.getOrElse { it.message ?: "Load failed." }
+                                    }
+                                    busy = false
+                                    if (result == null) { loaded = model.uri; engine = "Loaded · llama.cpp CPU · " + threads + " threads"; page = "Chat" }
+                                    else { loaded = null; engine = result }
                                 }
-                            }
-                        },
-                        onRemove = { model ->
-                            if (loadedModelUri == model.uri) {
-                                scope.launch { withContext(Dispatchers.IO) { NativeLlama.nativeUnload() } }
-                                loadedModelUri = null
-                                engineStatus = "Loaded model was unloaded."
-                            }
-                            models = models.filterNot { it.uri == model.uri }
-                            saveModels(activity, models)
-                            modelStatus = "Model removed from the library."
-                        }
-                    )
-                    "Device" -> DeviceScreen(activity)
-                    else -> SettingsScreen()
+                            },
+                            { model ->
+                                if (loaded == model.uri) { scope.launch { withContext(Dispatchers.IO) { NativeLlama.nativeUnload() } }; loaded = null; engine = "Model unloaded." }
+                                val u = Uri.parse(model.uri); if (u.scheme == "file") u.path?.let { File(it).delete() }
+                                models = models.filterNot { it.uri == model.uri }; writeModels(activity, models); note = "Removed from library."
+                            })
+                        "Device" -> DeviceScreen(activity, fg, muted, glass)
+                        else -> SettingsScreen(activity, theme, profile, threads, fg, muted, glass, accent,
+                            { theme = it; prefs.edit().putString("theme", it.name).apply() },
+                            { profile = it; prefs.edit().putString("profile", it.name).apply() },
+                            { threads = it; prefs.edit().putInt("threads", it).apply() })
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    Navigation(page, fg, muted, glass, accent) { page = it }
+                    Spacer(Modifier.height(5.dp))
                 }
-                Spacer(Modifier.height(12.dp))
-                NavigationBar(page) { page = it }
             }
         }
     }
 }
 
 @Composable
-private fun Header() {
+private fun Panel(fg: Color, glass: Color, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().background(glass, RoundedCornerShape(24.dp)).border(1.dp, fg.copy(alpha = .11f), RoundedCornerShape(24.dp)).padding(15.dp), content = content)
+}
+@Composable
+private fun Header(fg: Color, muted: Color, accent: Color, count: Int) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(42.dp).background(Brush.linearGradient(listOf(Accent, Color(0xFF58D9D0))), RoundedCornerShape(14.dp)), Alignment.Center) {
-            Text("Q", color = Color(0xFF101321), fontSize = 25.sp, fontWeight = FontWeight.Black)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text("Qnet", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("PRIVATE • ON-DEVICE AI", fontSize = 9.sp, letterSpacing = 1.8.sp, color = Muted)
-        }
+        Box(Modifier.size(42.dp).background(Brush.linearGradient(listOf(accent, Color(0xFF61D8CF))), RoundedCornerShape(15.dp)), Alignment.Center) { Text("Q", color = Color(0xFF111827), fontSize = 25.sp, fontWeight = FontWeight.Black) }
+        Spacer(Modifier.width(11.dp))
+        Column { Text("Qnet", color = fg, fontSize = 22.sp, fontWeight = FontWeight.Bold); Text("PRIVATE · ON-DEVICE AI", color = muted, fontSize = 9.sp, letterSpacing = 1.5.sp) }
         Spacer(Modifier.weight(1f))
-        Box(Modifier.border(1.dp, Stroke, CircleShape).background(Glass, CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
-            Text("LOCAL MODE", fontSize = 9.sp, color = Color(0xFF8FE5D5), letterSpacing = 1.sp)
-        }
+        Text("$count MODELS", color = accent, fontSize = 9.sp, modifier = Modifier.background(accent.copy(alpha = .13f), CircleShape).padding(10.dp))
     }
 }
 
 @Composable
-private fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().background(Glass, RoundedCornerShape(24.dp))
-        .border(1.dp, Stroke, RoundedCornerShape(24.dp)).padding(17.dp), content = content)
+private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, theme: QTheme, profile: Profile, threads: Int,
+    setTheme: (QTheme) -> Unit, setProfile: (Profile) -> Unit, setThreads: (Int) -> Unit, finish: () -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(21.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(20.dp))
+        Text("Q", color = accent, fontSize = 52.sp, fontWeight = FontWeight.Black)
+        Text("Welcome to Qnet", color = fg, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+        Text("Your private AI workspace. Models run on your device; your prompts stay local.", color = muted, fontSize = 13.sp, lineHeight = 19.sp)
+        Panel(fg, glass) {
+            Text("Choose your appearance", color = fg, fontWeight = FontWeight.SemiBold)
+            QTheme.values().forEach { t -> Row(Modifier.fillMaxWidth().clickable { setTheme(t) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(theme == t, { setTheme(t) }); Text(t.label, color = fg, fontSize = 12.sp) } }
+        }
+        Panel(fg, glass) {
+            Text("Choose device workload", color = fg, fontWeight = FontWeight.SemiBold)
+            Profile.values().forEach { p -> Row(Modifier.fillMaxWidth().clickable { setProfile(p) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(profile == p, { setProfile(p) }); Column { Text(p.label, color = fg, fontSize = 12.sp); Text(p.hint, color = muted, fontSize = 9.sp) } } }
+            Text("CPU threads: $threads", color = fg, fontSize = 11.sp)
+            Slider(threads.toFloat(), { setThreads(it.toInt().coerceAtLeast(1)) }, valueRange = 1f..Runtime.getRuntime().availableProcessors().coerceAtLeast(1).toFloat())
+        }
+        Panel(fg, glass) { Text("Models built in", color = fg, fontWeight = FontWeight.SemiBold); Text("Qnet includes a starter catalog. Download GGUF models from inside the app, or import your own.", color = muted, fontSize = 11.sp, lineHeight = 16.sp) }
+        Spacer(Modifier.weight(1f))
+        Button(onClick = finish, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(17.dp)) { Text("Continue to model library →") }
+        Text("No account required · Local inference · No cloud chat", color = muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+    }
 }
 
-private data class ChatMessage(val role: String, val text: String)
-
 @Composable
-private fun ChatScreen(modelLoaded: Boolean, engineStatus: String) {
+private fun ChatScreen(loaded: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color) {
     var draft by remember { mutableStateOf("") }
-    var messages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var messages by remember { mutableStateOf(listOf<Message>()) }
     var generating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GlassCard {
-            Text("Your private AI space", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Text("Run language models directly on your device. Prompts are processed locally by llama.cpp.", color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(if (modelLoaded) Color(0xFF8FE5D5) else Color(0xFFFFC66D), CircleShape))
-                Spacer(Modifier.width(8.dp))
-                Text(if (modelLoaded) "Model ready • CPU inference" else "Model not loaded", color = if (modelLoaded) Color(0xFF8FE5D5) else Color(0xFFFFD18B), fontSize = 12.sp)
+    fun send() {
+        val q = draft.trim()
+        if (q.isEmpty() || !loaded || generating) return
+        draft = ""; val history = messages + Message("You", q); messages = history; generating = true
+        scope.launch {
+            val prompt = history.takeLast(8).joinToString("\n") { if (it.role == "You") "User: " + it.text else "Assistant: " + it.text } + "\nAssistant:"
+            val answer = withContext(Dispatchers.IO) { runCatching { NativeLlama.generate(prompt, 384, .7f) }.getOrElse { "Generation error: " + it.message } }
+            messages = messages + Message("Qnet", answer.ifBlank { "(No text generated.)" }); generating = false
+        }
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("New chat", color = fg, fontSize = 24.sp, fontWeight = FontWeight.Bold); Text(if (loaded) engine else "Select a model to begin", color = muted, fontSize = 10.sp, maxLines = 1) }; Text("＋", color = fg, fontSize = 23.sp, modifier = Modifier.clickable { messages = emptyList() }.background(glass, CircleShape).padding(horizontal = 13.dp, vertical = 4.dp)) }
+        Panel(fg, glass, Modifier.weight(1f)) {
+            if (messages.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("✳", color = accent, fontSize = 40.sp); Text("What can I help with?", color = fg, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (loaded) "Your conversation is processed locally." else "Open Models and download your first model.", color = muted, fontSize = 11.sp)
+                }
+            } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                items(messages) { m -> Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.role == "You") Alignment.End else Alignment.Start) {
+                    Text(if (m.role == "You") "YOU" else "QNET", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(m.text, color = fg, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.widthIn(max = 310.dp).background(if (m.role == "You") accent.copy(alpha = .16f) else Color.Transparent, RoundedCornerShape(17.dp)).padding(10.dp))
+                } }
+                if (generating) item { Text("Qnet is thinking…", color = muted, fontSize = 11.sp) }
             }
         }
-        GlassCard(Modifier.weight(1f)) {
-            Text("Conversation", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            if (messages.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(if (modelLoaded) "Your local conversation starts here." else engineStatus, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-                }
-            } else {
-                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    items(messages) { message ->
-                        Column(Modifier.fillMaxWidth().background(
-                            if (message.role == "You") Accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f),
-                            RoundedCornerShape(14.dp)
-                        ).padding(11.dp)) {
-                            Text(message.role, color = if (message.role == "You") Accent else Color(0xFF8FE5D5), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(3.dp))
-                            Text(message.text, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp)
-                        }
-                    }
-                    if (generating) item { Text("Generating locally…", color = Muted, fontSize = 11.sp) }
-                }
-            }
-        }
-        GlassCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("Message Qnet…") },
-                    enabled = modelLoaded && !generating,
-                    maxLines = 4
-                )
-                Button(
-                    enabled = modelLoaded && !generating && draft.isNotBlank(),
-                    onClick = {
-                        val question = draft.trim()
-                        draft = ""
-                        val updated = messages + ChatMessage("You", question)
-                        messages = updated
-                        generating = true
-                        scope.launch {
-                            val prompt = updated.takeLast(8).joinToString("\n") {
-                                if (it.role == "You") "User: ${it.text}" else "Assistant: ${it.text}"
-                            } + "\nAssistant:"
-                            val answer = withContext(Dispatchers.IO) {
-                                runCatching { NativeLlama.generate(prompt, 256, 0.7f) }
-                                    .getOrElse { "Inference error: ${it.message ?: "unknown error"}" }
-                            }
-                            messages = messages + ChatMessage("Qnet", answer.ifBlank { "(No text generated.)" })
-                            generating = false
-                        }
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 15.dp, vertical = 13.dp)
-                ) { Text("Send") }
-            }
-            Spacer(Modifier.height(5.dp))
-            Text(if (modelLoaded) "Offline inference • llama.cpp • CPU" else "Load a GGUF model in Models to start chatting.", color = Muted, fontSize = 10.sp)
+        Column(Modifier.fillMaxWidth().background(glass, RoundedCornerShape(23.dp)).border(1.dp, fg.copy(alpha = .12f), RoundedCornerShape(23.dp)).padding(8.dp)) {
+            OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = { Text("Message Qnet…") }, enabled = loaded && !generating, maxLines = 5, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = androidx.compose.ui.text.input.KeyboardActions(onSend = { send() }))
+            Row(verticalAlignment = Alignment.CenterVertically) { Text("Local model · Private", color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f)); Button(onClick = { send() }, enabled = loaded && draft.isNotBlank() && !generating, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("↑") } }
         }
     }
 }
 
 @Composable
-private fun ModelsScreen(
-    models: List<LocalModel>,
-    status: String,
-    engineStatus: String,
-    loading: Boolean,
-    onImport: () -> Unit,
-    onLoad: (LocalModel) -> Unit,
-    onRemove: (LocalModel) -> Unit
-) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Model library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Import GGUF files, then load one into the native llama.cpp CPU engine.", color = Muted, fontSize = 12.sp)
-        GlassCard {
-            Text("Import a model", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Text("Choose a GGUF file. Qnet checks its signature and stores a persistent file reference.", color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.height(12.dp))
-            Button(onClick = onImport, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp)) {
-                Text("＋  Choose model file")
-            }
+private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note: String, engine: String, busy: Boolean, dlName: String?, dlProgress: Float, dlText: String,
+    fg: Color, muted: Color, glass: Color, accent: Color, import: () -> Unit, download: (Catalog) -> Unit, cancel: () -> Unit, load: (Model) -> Unit, remove: (Model) -> Unit) {
+    var search by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        Text("Models", color = fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Discover, download and manage local models", color = muted, fontSize = 10.sp)
+        if (dlName != null || dlText.isNotBlank()) Panel(fg, glass) {
+            Text(dlName ?: "Model download", color = fg, fontWeight = FontWeight.SemiBold)
+            if (dlName != null) { LinearProgressIndicator(progress = { dlProgress }, Modifier.fillMaxWidth().padding(vertical = 7.dp)); Text(dlText, color = muted, fontSize = 10.sp); TextButton(onClick = cancel) { Text("Cancel download") } }
+            else Text(dlText, color = muted, fontSize = 10.sp)
         }
-        Text(status, color = if (status.startsWith("GGUF file added")) Color(0xFF8FE5D5) else Muted, fontSize = 11.sp)
-        GlassCard {
-            Text("Inference engine", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Spacer(Modifier.height(5.dp))
-            Text(engineStatus, color = if (engineStatus.startsWith("Loaded")) Color(0xFF8FE5D5) else Muted, fontSize = 11.sp)
-        }
-        if (models.isEmpty()) {
-            GlassCard { Text("No imported models yet", color = Muted, fontSize = 13.sp) }
-        } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(models) { model ->
-                    GlassCard {
-                        Text(model.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Text("${model.size}  •  GGUF file", color = Muted, fontSize = 11.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { onLoad(model) }, enabled = !loading, modifier = Modifier.weight(1f)) {
-                                Text(if (loading) "Loading…" else "Load for chat")
-                            }
-                            OutlinedButton(onClick = { onRemove(model) }) { Text("Remove") }
-                        }
-                    }
+        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search catalog…") }, singleLine = true)
+        Spacer(Modifier.height(7.dp))
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text("Qnet model catalog", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text("Downloads happen inside Qnet. Model files are hosted publicly on Hugging Face.", color = muted, fontSize = 10.sp) }
+            items(modelCatalog.filter { it.name.contains(search, true) }) { item ->
+                Panel(fg, glass) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(item.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(item.size, color = accent, fontSize = 10.sp) }; Button(onClick = { download(item) }, enabled = dlName == null && models.none { it.name == item.name }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) { Text(if (models.any { it.name == item.name }) "Added" else "↓ Get") } }
+                    Text(item.detail, color = muted, fontSize = 10.sp)
                 }
             }
+            item { Row(verticalAlignment = Alignment.CenterVertically) { Text("My library", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); TextButton(onClick = import) { Text("＋ Import GGUF") } }; Text(note, color = muted, fontSize = 10.sp) }
+            if (models.isEmpty()) item { Panel(fg, glass) { Text("No models added yet", color = fg); Text("Download a model above or import a GGUF file.", color = muted, fontSize = 10.sp) } }
+            items(models) { m -> Panel(fg, glass) {
+                Text(m.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(m.size + " · " + m.source, color = muted, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(onClick = { load(m) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(if (busy) "Loading…" else "Load for chat") }; OutlinedButton(onClick = { remove(m) }) { Text("Remove") } }
+            } }
+            item { Panel(fg, glass) { Text("Inference engine", color = fg, fontWeight = FontWeight.SemiBold); Text(engine, color = muted, fontSize = 10.sp) } }
         }
     }
 }
 
 @Composable
-private fun DeviceScreen(context: Context) {
-    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-    val memory = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-    val runtime = Runtime.getRuntime()
-    val cores = runtime.availableProcessors()
+private fun DeviceScreen(activity: ComponentActivity, fg: Color, muted: Color, glass: Color) {
+    val am = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    val pm = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val bat = activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val temp = bat?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+    val thermal = if (Build.VERSION.SDK_INT >= 29) runCatching { pm.currentThermalStatus }.getOrNull() else null
+    val thermalName = when (thermal) { PowerManager.THERMAL_STATUS_NONE -> "Normal"; PowerManager.THERMAL_STATUS_LIGHT -> "Light"; PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"; PowerManager.THERMAL_STATUS_SEVERE -> "Severe"; PowerManager.THERMAL_STATUS_CRITICAL -> "Critical"; else -> "Not exposed" }
+    val soc = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else "Not exposed"
     val rows = listOf(
-        "Manufacturer" to Build.MANUFACTURER,
-        "Device" to Build.DEVICE,
-        "Model" to Build.MODEL,
-        "Android" to "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
-        "CPU cores visible to app" to cores.toString(),
-        "ABI" to (Build.SUPPORTED_ABIS.firstOrNull() ?: "Unknown"),
-        "Total RAM" to "%.1f GB".format(memory.totalMem / 1_073_741_824.0),
-        "Available RAM" to "%.1f GB".format(memory.availMem / 1_073_741_824.0),
-        "Low-memory device" to memory.lowMemory.toString(),
+        "Device" to (Build.MANUFACTURER + " " + Build.MODEL + " · " + Build.DEVICE),
+        "SoC model" to soc, "Hardware" to Build.HARDWARE, "Android" to (Build.VERSION.RELEASE + " · API " + Build.VERSION.SDK_INT),
+        "CPU cores" to Runtime.getRuntime().availableProcessors().toString(), "ABI" to (Build.SUPPORTED_ABIS.firstOrNull() ?: "Unknown"),
+        "Total RAM" to "%.1f GB".format(mem.totalMem / 1073741824.0), "Free RAM" to "%.1f GB".format(mem.availMem / 1073741824.0),
+        "Battery temperature" to if (temp >= 0) "%.1f °C".format(temp / 10f) else "Unavailable", "Android thermal status" to thermalName,
+        "GPU" to "Not yet probed; GPU backend not connected",
+        "NPU / DSP" to if (Build.HARDWARE.contains("qcom", true) || soc.contains("SM", true)) "Qualcomm platform hint; QNN/HTP runtime not connected" else "Not identified; backend not connected",
         "Process ID" to Process.myPid().toString()
     )
     Column(Modifier.fillMaxSize()) {
-        Text("Device intelligence", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(5.dp))
-        Text("Information exposed by public Android APIs. This is not yet a full NPU or GPU capability probe.", color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.height(14.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            items(rows) { (label, value) ->
-                GlassCard {
-                    Text(label.uppercase(), color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(value, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                }
-            }
+        Text("Device intelligence", color = fg, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Hardware and thermal data exposed by Android", color = muted, fontSize = 10.sp)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) { items(rows) { r -> Panel(fg, glass) { Text(r.first.uppercase(), color = muted, fontSize = 8.sp, letterSpacing = 1.sp); Text(r.second, color = fg, fontSize = 12.sp) } } }
+    }
+}
+
+@Composable
+private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: Profile, threads: Int, fg: Color, muted: Color, glass: Color, accent: Color,
+    setTheme: (QTheme) -> Unit, setProfile: (Profile) -> Unit, setThreads: (Int) -> Unit) {
+    val max = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+    val pm = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val thermal = if (Build.VERSION.SDK_INT >= 29) runCatching { pm.currentThermalStatus }.getOrNull() else null
+    val tempStatus = when (thermal) { PowerManager.THERMAL_STATUS_SEVERE, PowerManager.THERMAL_STATUS_CRITICAL, PowerManager.THERMAL_STATUS_EMERGENCY -> "Hot · reduce load"; PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"; PowerManager.THERMAL_STATUS_NONE, PowerManager.THERMAL_STATUS_LIGHT -> "Normal"; else -> "Unavailable" }
+    Column(Modifier.fillMaxSize()) {
+        Text("Settings", color = fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Panel(fg, glass) { Text("Appearance", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); QTheme.values().forEach { t -> Row(Modifier.fillMaxWidth().clickable { setTheme(t) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(theme == t, { setTheme(t) }); Text(t.label, color = fg, fontSize = 12.sp) } } } }
+            item { Panel(fg, glass) {
+                Text("Compute power", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Profile.values().forEach { p -> Row(Modifier.fillMaxWidth().clickable { setProfile(p) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(profile == p, { setProfile(p) }); Column { Text(p.label, color = fg, fontSize = 12.sp); Text(p.hint, color = muted, fontSize = 9.sp) } } }
+                Text("CPU threads: $threads / $max", color = fg, fontSize = 11.sp)
+                Slider(threads.toFloat(), { setThreads(it.toInt().coerceIn(1, max)) }, valueRange = 1f..max.toFloat())
+                Text("This limits parallel CPU work; Qnet cannot overclock or directly set CPU/NPU frequencies.", color = muted, fontSize = 10.sp)
+            } }
+            item { Panel(fg, glass) { Text("Thermal protection", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current Android thermal state: $tempStatus", color = accent, fontSize = 11.sp); Text("Thermal telemetry is read from Android. Automatic throttling/pause policies are a future step.", color = muted, fontSize = 10.sp) } }
+            item { Panel(fg, glass) { Text("Acceleration", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current engine: llama.cpp CPU only. GPU and Qualcomm QNN/HTP are not connected or claimed as supported.", color = muted, fontSize = 10.sp) } }
+            item { Panel(fg, glass) { Text("Privacy", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Chat inference is local. Internet is used only when you choose to download a model from the catalog.", color = muted, fontSize = 10.sp) } }
+            item { Panel(fg, glass) { Text("Qnet 0.4.0", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("First-run setup · In-app model catalog · New chat layout · Theme and compute controls", color = muted, fontSize = 10.sp) } }
         }
     }
 }
 
 @Composable
-private fun SettingsScreen() {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Settings", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        GlassCard {
-            Text("Performance profile", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            Text("Balanced (default)", color = Color(0xFF8FE5D5), fontSize = 13.sp)
-            Text("Adaptive CPU/GPU/NPU controls will be added only through supported Android and vendor APIs.", color = Muted, fontSize = 11.sp)
-        }
-        GlassCard {
-            Text("Assistant integration", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(6.dp))
-            Text("Android assistant role is not implemented yet.", color = Color(0xFFFFC66D), fontSize = 12.sp)
-        }
-        GlassCard {
-            Text("About Qnet", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(5.dp))
-            Text("Version 0.3.0 • Native CPU inference preview", color = Muted, fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-private fun NavigationBar(selected: String, onSelect: (String) -> Unit) {
-    val items = listOf("Chat" to "◉", "Models" to "▦", "Device" to "◈", "Settings" to "⚙")
-    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).background(Glass, RoundedCornerShape(22.dp))
-        .border(1.dp, Stroke, RoundedCornerShape(22.dp)).padding(5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        items.forEach { (name, symbol) ->
-            Column(Modifier.weight(1f).clickable { onSelect(name) }.background(if (selected == name) Accent.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(17.dp)).padding(vertical = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(symbol, color = if (selected == name) Accent else Muted, fontSize = 17.sp)
-                Text(name, color = if (selected == name) Color.White else Muted, fontSize = 9.sp)
-            }
-        }
+private fun Navigation(selected: String, fg: Color, muted: Color, glass: Color, accent: Color, choose: (String) -> Unit) {
+    val tabs = listOf("Chat" to "◉", "Models" to "▦", "Device" to "◈", "Settings" to "⚙")
+    Row(Modifier.fillMaxWidth().background(glass, RoundedCornerShape(22.dp)).border(1.dp, fg.copy(alpha = .10f), RoundedCornerShape(22.dp)).padding(5.dp)) {
+        tabs.forEach { tab -> Column(Modifier.weight(1f).clickable { choose(tab.first) }.background(if (selected == tab.first) accent.copy(alpha = .18f) else Color.Transparent, RoundedCornerShape(17.dp)).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(tab.second, color = if (selected == tab.first) accent else muted, fontSize = 17.sp); Text(tab.first, color = if (selected == tab.first) fg else muted, fontSize = 9.sp)
+        } }
     }
 }
