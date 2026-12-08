@@ -2,7 +2,7 @@
 
 Qnet is an Android-first local-AI workspace focused on on-device inference, transparent hardware capability reporting, and a polished Liquid Glass-inspired interface.
 
-## Current development build: 0.10.0
+## Current development build: 0.11.0
 
 | Area | Status |
 |---|---|
@@ -68,6 +68,12 @@ Package: `app.qnet.mobile`
 
 Qnet integrates the Qualcomm GenieX Android SDK (`com.qualcomm.qti:geniex-android:0.10.0`). The app can download the Qwen3 0.6B Q4_0 GGUF model from Hugging Face through GenieX. ModelPaths metadata is used to select the plugin and compute unit; an automatic plugin-selection retry is attempted if metadata is stale. The legacy imported-GGUF loader remains available as CPU fallback. The SDK supports Snapdragon 8 Elite Gen 5 (SM8850); the app's NPU runtime has not yet been validated on the physical OPPO handset.
 
+
+## Qnet 0.11.0 changes
+
+- Moved document extraction off the UI thread so large PDFs and Office files do not freeze chat while attaching.
+- Added bounded ZIP-entry extraction to protect against oversized/decompression-heavy Office documents.
+- PDF text extraction is capped at the first 200 pages per attachment to keep memory and processing bounded.
 
 ## Qnet 0.10.0 changes
 
