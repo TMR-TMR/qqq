@@ -554,7 +554,15 @@ private fun ChatScreen(
     heavyModel: Model?, threads: Int, onNpuState: (Boolean, String) -> Unit, openSettings: () -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
+    var showChatHistory by remember { mutableStateOf(false) }
+    var renameChatId by remember { mutableStateOf<String?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
+    var deleteChatId by remember { mutableStateOf<String?>(null) }
     var attachments by remember { mutableStateOf(listOf<QnetDocument>()) }
+    LaunchedEffect(chatTitle) {
+        draft = ""
+        attachments = emptyList()
+    }
     var documentLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -710,7 +718,10 @@ private fun ChatScreen(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(if (generating) "Q is thinking…" else "Qnet", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (loaded) (if (useNpu) "On-device · NPU" else "On-device · CPU") else "Choose a model in Models", color = muted, fontSize = 10.sp, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(enabled = !generating) { showChatHistory = true }) {
+                    Text(chatTitle, color = muted, fontSize = 10.sp, maxLines = 1)
+                    Text("  ▾", color = accent, fontSize = 11.sp)
+                }
             }
             Text("⚙", color = fg, fontSize = 21.sp, modifier = Modifier
                 .background(glass.copy(alpha = .7f), CircleShape)
@@ -862,6 +873,81 @@ private fun ChatScreen(
             }
             Text("Qnet can make mistakes. Check important information.", color = muted.copy(alpha = .78f), fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 3.dp))
         }
+    }
+}
+
+    if (showChatHistory) {
+        AlertDialog(
+            onDismissRequest = { showChatHistory = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Your chats", color = fg, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showChatHistory = false; newChat() }) { Text("+ New chat", color = accent) }
+                }
+            },
+            text = {
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                    chats.sortedByDescending { it.updatedAt }.forEach { chat ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                                .background(if (chat.title == chatTitle) accent.copy(alpha = .10f) else Color.Transparent, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f).clickable {
+                                selectChat(chat.id)
+                                showChatHistory = false
+                            }.padding(vertical = 3.dp)) {
+                                Text(chat.title, color = fg, fontSize = 12.sp, maxLines = 1, fontWeight = if (chat.title == chatTitle) FontWeight.SemiBold else FontWeight.Normal)
+                                Text(if (chat.messages.isEmpty()) "Empty conversation" else chat.messages.count { it.role == "You" }.toString() + " messages · " + chat.messages.size + " entries",
+                                    color = muted, fontSize = 9.sp)
+                            }
+                            Text("✎", color = accent, fontSize = 16.sp, modifier = Modifier.clickable {
+                                renameChatId = chat.id
+                                renameDraft = chat.title
+                            }.padding(horizontal = 8.dp, vertical = 6.dp))
+                            Text("×", color = Color(0xFFE07878), fontSize = 18.sp, modifier = Modifier.clickable {
+                                deleteChatId = chat.id
+                            }.padding(horizontal = 8.dp, vertical = 5.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showChatHistory = false }) { Text("Close", color = accent) } }
+        )
+    }
+
+    if (renameChatId != null) {
+        AlertDialog(
+            onDismissRequest = { renameChatId = null },
+            title = { Text("Rename chat") },
+            text = {
+                OutlinedTextField(value = renameDraft, onValueChange = { renameDraft = it.take(80) },
+                    singleLine = true, label = { Text("Chat name") })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    renameChatId?.let { renameChat(it, renameDraft) }
+                    renameChatId = null
+                }) { Text("Save", color = accent) }
+            },
+            dismissButton = { TextButton(onClick = { renameChatId = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (deleteChatId != null) {
+        AlertDialog(
+            onDismissRequest = { deleteChatId = null },
+            title = { Text("Delete this chat?") },
+            text = { Text("The conversation and its local history will be permanently deleted from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteChatId?.let { deleteChat(it) }
+                    deleteChatId = null
+                }) { Text("Delete", color = Color(0xFFE07878)) }
+            },
+            dismissButton = { TextButton(onClick = { deleteChatId = null }) { Text("Cancel") } }
+        )
     }
 }
 
