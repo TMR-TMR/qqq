@@ -50,7 +50,7 @@ object DocumentProcessor {
                 chunks += current.toString()
                 current.setLength(0)
             }
-            current.append(line).append('\\n')
+            current.append(line).append('\n')
         }
         if (current.isNotEmpty()) chunks += current.toString()
         return chunks.ifEmpty { listOf(source) }
