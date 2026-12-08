@@ -2,13 +2,13 @@
 
 Qnet is an Android-first local-AI workspace focused on on-device inference, transparent hardware capability reporting, and a polished Liquid Glass-inspired interface.
 
-## Current development build: 0.14.0
+## Current development build: 0.17.0
 
 | Area | Status |
 |---|---|
 | First-launch setup | Animated onboarding with appearance and compute preferences |
 | Appearance | System light/dark mode plus Liquid Glass, Material You, Qnet Dark and Clean Light |
-| Chat UI | ChatGPT-inspired borderless assistant messages, rounded user bubbles, bottom composer, streaming cursor and animated composer growth |
+| Chat UI | ChatGPT-inspired borderless assistant messages, rounded user bubbles, bottom composer, streaming cursor and animated composer growth; current conversation is saved locally and restored on launch |
 | Document attachments | TXT, Markdown, CSV, JSON, XML, HTML, RTF, PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP extraction; CSV/XLSX/ODS retain table rows, sheet names and cell/formula references where available |
 | Chat settings | Quick settings shortcut in the chat header |
 | Model catalog | Qwen2.5, Llama 3.2 1B and SmolLM2 GGUF text models; first-run selection of the preferred specialist model |
@@ -20,7 +20,7 @@ Qnet is an Android-first local-AI workspace focused on on-device inference, tran
 | Device diagnostics | SoC/build, ABI, CPU cores, RAM, battery temperature and Android thermal status |
 | Compute controls | CPU thread limit and saver/balanced/performance profiles |
 | Image generation | Task dispatcher recognizes image requests and prepares specialist prompts; diffusion runtime is not integrated yet |
-| Documents | Text models can draft content; DOCX/PDF export workflows are not integrated yet |
+| Document export | Assistant replies can be exported locally as DOCX, PDF or TXT |
 | GPU inference | GenieX supports Adreno GPU, but Qnet currently exposes the CPU and NPU chat profiles |
 | Qualcomm QNN / HTP | GenieX bundles the Hexagon backend; the NPU profile still needs physical-device validation |
 | Android assistant role | Not implemented |
@@ -141,3 +141,13 @@ Qualcomm documents `llama_cpp` as the GGUF runtime and `npu` as the Hexagon comp
 - Release APKs use a stable signing identity; debug APKs remain separate CI artifacts.
 - The in-app updater now looks for the signed `app-release.apk` asset and its version manifest.
 - Keep the release keystore and its passwords backed up securely. Losing them prevents future in-place updates.
+
+
+## 0.17.0 — local conversation persistence
+
+- The current chat is restored after closing and reopening Qnet.
+- Conversation data is stored in the app-private files directory; it is not sent to a server.
+- Writes are debounced during token streaming and use Android AtomicFile so an interrupted write is less likely to corrupt the saved conversation.
+- Storage is bounded to the latest 120 messages and 300,000 characters to avoid unbounded growth.
+- Added a confirmation-protected Clear conversation action in Settings.
+- This is persistence for the current conversation, not yet a multi-chat history or conversation archive.
