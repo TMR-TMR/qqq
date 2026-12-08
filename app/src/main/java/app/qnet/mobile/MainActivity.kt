@@ -942,6 +942,81 @@ private fun DeviceScreen(activity: ComponentActivity, fg: Color, muted: Color, g
     }
 }
 
+
+@Composable
+private fun UpdatesPanel(activity: ComponentActivity, fg: Color, muted: Color, glass: Color, accent: Color) {
+    val scope = rememberCoroutineScope()
+    var update by remember { mutableStateOf<QnetUpdate?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var progress by remember { mutableIntStateOf(0) }
+    var status by remember { mutableStateOf("Checking GitHub Releases…") }
+    var downloaded by remember { mutableStateOf<File?>(null) }
+
+    fun checkForUpdates() {
+        scope.launch {
+            checking = true
+            status = "Checking GitHub Releases…"
+            downloaded = null
+            val result = withContext(Dispatchers.IO) { runCatching { UpdateManager.check(activity) } }
+            result.onSuccess { found ->
+                update = found
+                status = if (found == null) "Qnet is up to date." else "Version ${found.versionName} is available."
+            }.onFailure { status = "Could not check GitHub: ${it.message ?: "network error"}" }
+            checking = false
+        }
+    }
+
+    LaunchedEffect(Unit) { checkForUpdates() }
+
+    Panel(fg, glass) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Updates", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Installed version: ${BuildConfig.VERSION_NAME}", color = muted, fontSize = 10.sp)
+            }
+            Text("Q", color = accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(status, color = if (update != null) accent else muted, fontSize = 11.sp, lineHeight = 16.sp)
+        if (update != null) {
+            Text(update!!.releaseName + " · " + update!!.versionName, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (update!!.sizeBytes > 0) Text("APK size: ${"%.1f".format(update!!.sizeBytes / 1024.0 / 1024.0)} MB", color = muted, fontSize = 10.sp)
+            if (update!!.notes.isNotBlank()) Text(update!!.notes.take(1200), color = muted, fontSize = 10.sp, lineHeight = 15.sp, maxLines = 8)
+            if (downloading) {
+                LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = accent)
+                Text("Downloading and verifying… $progress%", color = muted, fontSize = 10.sp)
+            }
+            if (downloaded != null && !downloading) {
+                Button(onClick = { runCatching { UpdateManager.install(activity, downloaded!!) }.onFailure { status = "Installer error: ${it.message}" } }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Install update")
+                }
+                Text("Android will ask you to confirm installation. Your chats, settings and downloaded models remain in app storage.", color = muted, fontSize = 10.sp, lineHeight = 15.sp)
+            } else if (!downloading) {
+                Button(onClick = {
+                    val selected = update ?: return@Button
+                    scope.launch {
+                        downloading = true
+                        progress = 0
+                        status = "Downloading update from GitHub…"
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching { UpdateManager.downloadAndVerify(activity, selected) { value -> progress = value } }
+                        }
+                        result.onSuccess { file ->
+                            downloaded = file
+                            status = "Download complete. SHA-256 integrity check passed."
+                        }.onFailure { status = "Update download failed: ${it.message ?: "unknown error"}" }
+                        downloading = false
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Download update") }
+            }
+        }
+        OutlinedButton(onClick = { checkForUpdates() }, enabled = !checking && !downloading, modifier = Modifier.fillMaxWidth()) {
+            Text(if (checking) "Checking…" else "Check for updates")
+        }
+        Text("Updates are fetched from the official Qnet GitHub repository. Android performs the final APK installation and confirmation.", color = muted, fontSize = 9.sp, lineHeight = 14.sp)
+    }
+}
+
 @Composable
 private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: Profile, threads: Int, fg: Color, muted: Color, glass: Color, accent: Color,
     setTheme: (QTheme) -> Unit, setProfile: (Profile) -> Unit, setThreads: (Int) -> Unit) {
@@ -962,6 +1037,7 @@ private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: 
             } }
             item { Panel(fg, glass) { Text("Thermal protection", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current Android thermal state: $tempStatus", color = accent, fontSize = 11.sp); Text("Thermal telemetry is read from Android. Automatic throttling/pause policies are a future step.", color = muted, fontSize = 10.sp) } }
             item { Panel(fg, glass) { Text("Acceleration", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Qnet now includes Qualcomm GenieX 0.10.0. On supported Snapdragon devices, the dedicated Qwen3 0.6B Q4_0 profile runs through the llama.cpp Hexagon backend on the NPU. Existing imported GGUF models still use the CPU backend until they are loaded through GenieX. Real-device validation is still required.", color = muted, fontSize = 11.sp, lineHeight = 17.sp) } }
+            item { UpdatesPanel(activity, fg, muted, glass, accent) }
             item { Panel(fg, glass) { Text("About Qnet", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Local-first AI workspace. Model support and acceleration depend on the selected runtime and device. Some media-generation engines are not yet integrated.", color = muted, fontSize = 10.sp, lineHeight = 15.sp) } }
         }
     }
