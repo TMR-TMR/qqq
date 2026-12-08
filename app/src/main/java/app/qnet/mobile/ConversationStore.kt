@@ -42,9 +42,11 @@ object ConversationStore {
         val file = AtomicFile(File(context.filesDir, FILE_NAME))
         var stream: java.io.FileOutputStream? = null
         try {
-            stream = file.startWrite()
-            stream.write(root.toString().toByteArray(Charsets.UTF_8))
-            file.finishWrite(stream)
+            val output = file.startWrite()
+            stream = output
+            output.write(root.toString().toByteArray(Charsets.UTF_8))
+            file.finishWrite(output)
+            stream = null
         } catch (error: Exception) {
             stream?.let { file.failWrite(it) }
             throw error
