@@ -437,6 +437,7 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
     var draft by remember { mutableStateOf("") }
     var attachments by remember { mutableStateOf(listOf<QnetDocument>()) }
     var documentLoading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -454,7 +455,6 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
     var activityLabel by remember { mutableStateOf("Preparing your prompt") }
     var showActions by remember { mutableStateOf(false) }
     val chatListState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val pulse = rememberInfiniteTransition(label = "qnet-generation")
     val pulseAlpha by pulse.animateFloat(.35f, 1f, infiniteRepeatable(tween(720, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
