@@ -48,7 +48,6 @@ object DocumentExporter {
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$paragraphs<w:sectPr/></w:body></w:document>""")
         }
     }
-}
 
     private fun writePdf(output: java.io.OutputStream, text: String) {
         val document = PdfDocument()
@@ -64,7 +63,7 @@ object DocumentExporter {
             val lineHeight = 15f
             val maxWidth = pageWidth - margin * 2
             val lines = mutableListOf<String>()
-            text.replace("\\r\\n", "\\n").replace('\\r', '\\n').split('\\n').forEach { paragraph ->
+            text.lines().forEach { paragraph ->
                 if (paragraph.isEmpty()) { lines += ""; return@forEach }
                 var current = StringBuilder()
                 paragraph.split(Regex("\\s+")).forEach { word ->
