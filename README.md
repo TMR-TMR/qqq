@@ -2,7 +2,7 @@
 
 Qnet is an Android-first local-AI workspace focused on on-device inference, transparent hardware capability reporting, and a polished Liquid Glass-inspired interface.
 
-## Current development build: 0.12.0
+## Current development build: 0.13.0
 
 | Area | Status |
 |---|---|
@@ -48,7 +48,7 @@ CPU thread settings are passed to llama.cpp when a model is loaded. They do not 
 
 ## Media generation roadmap
 
-Image, video and music generation still require dedicated inference runtimes and model formats; these assets are not yet downloadable from the current catalog and cannot be loaded by the text-only llama.cpp engine. Document drafting can use a text model; export to DOCX/PDF remains future work.
+Image, video and music generation still require dedicated inference runtimes and model formats; these assets are not yet downloadable from the current catalog and cannot be loaded by the text-only llama.cpp engine. Document drafting can use a text model; DOCX/TXT export is integrated; PDF export remains future work.
 
 ## Important limitations
 
@@ -107,3 +107,11 @@ Qualcomm documents `llama_cpp` as the GGUF runtime and `npu` as the Hexagon comp
 - Added section-based map/reduce summarization for long text/DOCX attachments before specialist analysis, avoiding the previous strategy of stuffing the entire document into a small context window.
 - The dispatcher classifies image/video/music requests and prepares specialist instructions. Those media generation runtimes remain explicitly marked as not integrated; no fake generation result is shown.
 - GenieX now uses ModelPaths.runtime_id / ModelPaths.compute_unit and retries SDK automatic plugin selection if the model-manager metadata fails. The Invalid plugin issue still requires physical-device confirmation.
+
+
+## Qnet 0.13.0 changes
+
+- Added local DOCX generation using a minimal OOXML package; text and Unicode content are written on-device without cloud conversion.
+- Added Save DOCX and Save TXT actions below the latest assistant response using Android's system save dialog.
+- Replaced the launcher artwork with the minimal Q/chat-bubble mark.
+- This is an incremental document workflow milestone: PDF export, scanned-page OCR, editing existing Office files, and legacy DOC/XLS/PPT parsing are not yet integrated.
