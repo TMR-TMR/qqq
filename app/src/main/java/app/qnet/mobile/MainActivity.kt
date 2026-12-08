@@ -436,11 +436,18 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
 private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, setMessages: (List<Message>) -> Unit, loaded: Boolean, useNpu: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, heavyModel: Model?, threads: Int, onNpuState: (Boolean, String) -> Unit, openSettings: () -> Unit) {
     var draft by remember { mutableStateOf("") }
     var attachments by remember { mutableStateOf(listOf<QnetDocument>()) }
+    var documentLoading by remember { mutableStateOf(false) }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val item = runCatching { DocumentReader.read(activity, uri) }
-                .getOrElse { QnetDocument("File", "Unreadable", warning = it.message ?: "Could not read file.") }
-            attachments = attachments.filterNot { it.name == item.name } + item
+            scope.launch {
+                documentLoading = true
+                val item = withContext(Dispatchers.IO) {
+                    runCatching { DocumentReader.read(activity, uri) }
+                        .getOrElse { QnetDocument("File", "Unreadable", warning = it.message ?: "Could not read file.") }
+                }
+                attachments = attachments.filterNot { it.name == item.name } + item
+                documentLoading = false
+            }
         }
     }
     var generating by remember { mutableStateOf(false) }
@@ -455,7 +462,7 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
     }
     fun send() {
         val q = draft.trim()
-        if ((q.isEmpty() && attachments.none { it.isReadable }) || !loaded || generating) return
+        if ((q.isEmpty() && attachments.none { it.isReadable }) || !loaded || generating || documentLoading) return
         draft = ""
         val hasDocument = attachments.any { it.isReadable }
         val docs = attachments.joinToString("\n\n") { doc ->
@@ -637,6 +644,9 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                 .padding(horizontal = 11.dp, vertical = 9.dp)
                 .animateContentSize(tween(220, easing = FastOutSlowInEasing))
         ) {
+            if (documentLoading) {
+                Text("Reading document locally…", color = accent, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+            }
             if (attachments.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     attachments.forEach { doc ->
@@ -654,12 +664,12 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Text("＋", color = fg, fontSize = 25.sp, modifier = Modifier.padding(start = 2.dp, end = 8.dp, bottom = 5.dp).clickable(enabled = !generating) { documentPicker.launch(arrayOf("*/*")) })
+                Text("＋", color = fg, fontSize = 25.sp, modifier = Modifier.padding(start = 2.dp, end = 8.dp, bottom = 5.dp).clickable(enabled = !generating && !documentLoading) { documentPicker.launch(arrayOf("*/*")) })
                 androidx.compose.foundation.text.BasicTextField(
                     value = draft,
                     onValueChange = { draft = it },
                     modifier = Modifier.weight(1f).padding(vertical = 8.dp).heightIn(min = 28.dp, max = 132.dp),
-                    enabled = loaded && !generating,
+                    enabled = loaded && !generating && !documentLoading,
                     textStyle = androidx.compose.ui.text.TextStyle(color = fg, fontSize = 15.sp, lineHeight = 22.sp),
                     cursorBrush = Brush.verticalGradient(listOf(accent, accent)),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
