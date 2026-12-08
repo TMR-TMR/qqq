@@ -2,6 +2,10 @@ package app.qnet.mobile
 
 import android.content.Context
 import android.net.Uri
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.graphics.Color
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -12,6 +16,7 @@ object DocumentExporter {
         output.use { stream ->
             when (format.lowercase()) {
                 "docx" -> writeDocx(stream, text)
+                "pdf" -> writePdf(stream, text)
                 "txt", "md", "csv" -> stream.write(text.toByteArray(Charsets.UTF_8))
                 else -> error("Unsupported export format: $format")
             }
@@ -44,3 +49,49 @@ object DocumentExporter {
         }
     }
 }
+
+    private fun writePdf(output: java.io.OutputStream, text: String) {
+        val document = PdfDocument()
+        try {
+            val pageWidth = 595
+            val pageHeight = 842
+            val margin = 48f
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(28, 35, 48)
+                textSize = 10.5f
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            }
+            val lineHeight = 15f
+            val maxWidth = pageWidth - margin * 2
+            val lines = mutableListOf<String>()
+            text.replace("\\r\\n", "\\n").replace('\\r', '\\n').split('\\n').forEach { paragraph ->
+                if (paragraph.isEmpty()) { lines += ""; return@forEach }
+                var current = StringBuilder()
+                paragraph.split(Regex("\\s+")).forEach { word ->
+                    val candidate = if (current.isEmpty()) word else current.toString() + " " + word
+                    if (paint.measureText(candidate) > maxWidth && current.isNotEmpty()) {
+                        lines += current.toString()
+                        current = StringBuilder(word)
+                    } else {
+                        if (current.isNotEmpty()) current.append(' ')
+                        current.append(word)
+                    }
+                }
+                lines += current.toString()
+            }
+            val usableLines = ((pageHeight - margin * 2) / lineHeight).toInt().coerceAtLeast(1)
+            lines.chunked(usableLines).forEachIndexed { index, pageLines ->
+                val info = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create()
+                val page = document.startPage(info)
+                var y = margin + paint.textSize
+                pageLines.forEach { line ->
+                    page.canvas.drawText(line, margin, y, paint)
+                    y += lineHeight
+                }
+                document.finishPage(page)
+            }
+            document.writeTo(output)
+        } finally {
+            document.close()
+        }
+    }
