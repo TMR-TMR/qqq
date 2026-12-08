@@ -141,11 +141,7 @@ private fun QnetApp(activity: ComponentActivity) {
     var npuReady by remember { mutableStateOf(false) }
     var npuBusy by remember { mutableStateOf(false) }
     var npuStatus by remember { mutableStateOf("Qualcomm GenieX · NPU-ready model not downloaded") }
-    val initialArchive = remember { ConversationStore.load(activity) }
-    var chats by remember { mutableStateOf(initialArchive.chats) }
-    var activeChatId by remember { mutableStateOf(initialArchive.activeChatId) }
-    val activeChat = chats.firstOrNull { it.id == activeChatId } ?: chats.first()
-    val conversation = activeChat.messages
+    var conversation by remember { mutableStateOf(ConversationStore.load(activity)) }
     var busy by remember { mutableStateOf(false) }
     var dlId by remember { mutableStateOf<Long?>(null) }
     var dlName by remember { mutableStateOf<String?>(null) }
@@ -153,11 +149,11 @@ private fun QnetApp(activity: ComponentActivity) {
     var dlText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
-    // Debounce archive writes while tokens stream. Every chat stays local to this device.
-    LaunchedEffect(chats, activeChatId) {
+    // Debounce writes while tokens stream so local storage is not rewritten for every token.
+    LaunchedEffect(conversation) {
         delay(650)
         withContext(Dispatchers.IO) {
-            runCatching { ConversationStore.save(activity, chats, activeChatId) }
+            runCatching { ConversationStore.save(activity, conversation) }
         }
     }
 
@@ -180,19 +176,40 @@ private fun QnetApp(activity: ComponentActivity) {
         }
     }
 
-    // Keep native inference runtimes out of Activity startup. Restore them
-    // only after an explicit user action from the Models screen.
     LaunchedEffect(Unit) {
         val activeUri = prefs.getString("active_model_uri", null)
         val npuWasActive = prefs.getBoolean("npu_model_active", false)
-        when {
-            npuWasActive -> {
-                engine = "Saved NPU model · open Models to load"
-                npuStatus = "Saved NPU model is available to load"
+        val activeModel = if (npuWasActive) null else (models.firstOrNull { it.uri == activeUri } ?: if (activeUri == null) models.lastOrNull() else null)
+        if (activeModel != null) {
+            busy = true
+            engine = "Restoring last model…"
+            val restore = withContext(Dispatchers.IO) {
+                runCatching {
+                    val target = prepareModelFile(activity, activeModel)
+                    NativeLlama.load(target.absolutePath, threads)
+                }.getOrElse { it.message ?: "Could not restore model." }
             }
-            !activeUri.isNullOrBlank() -> {
-                engine = "Saved model · open Models to load"
+            busy = false
+            if (restore == null) {
+                loaded = activeModel.uri
+                prefs.edit().putString("active_model_uri", activeModel.uri).apply()
+                engine = "Ready · llama.cpp CPU · $threads threads"
+            } else {
+                loaded = null
+                engine = "Restore failed: $restore"
             }
+        }
+        if (npuWasActive) {
+            busy = true
+            npuStatus = "Restoring Qualcomm NPU model…"
+            val restoreNpu = withContext(Dispatchers.IO) {
+                runCatching { GenieXRuntime.loadNpuModel(activity, GenieXRuntime.DEFAULT_MODEL) }
+            }
+            npuReady = restoreNpu.isSuccess
+            busy = false
+            npuStatus = if (restoreNpu.isSuccess) "Qwen3 0.6B · Hexagon NPU ready" else "NPU restore failed: ${restoreNpu.exceptionOrNull()?.message}"
+            engine = npuStatus
+            if (!npuReady) prefs.edit().putBoolean("npu_model_active", false).apply()
         }
     }
 
@@ -232,36 +249,7 @@ private fun QnetApp(activity: ComponentActivity) {
                     }
                     when (page) {
                         "Chat" -> ChatScreen(
-                            activity, conversation,
-                            { updated ->
-                                chats = chats.map { chat ->
-                                    if (chat.id == activeChatId) {
-                                        val firstPrompt = updated.firstOrNull { it.role == "You" }?.text
-                                        val title = if (chat.title == "New chat" && !firstPrompt.isNullOrBlank())
-                                            firstPrompt.replace(Regex("\\s+"), " ").take(38).let { if (firstPrompt.length > 38) "$it…" else it }
-                                        else chat.title
-                                        chat.copy(title = title, updatedAt = System.currentTimeMillis(), messages = updated)
-                                    } else chat
-                                }
-                            },
-                            activeChat.id, activeChat.title, chats,
-                            { id -> if (chats.any { it.id == id }) activeChatId = id },
-                            {
-                                val fresh = ConversationStore.newChat()
-                                chats = (listOf(fresh) + chats).take(50)
-                                activeChatId = fresh.id
-                            },
-                            { id, title -> chats = chats.map { if (it.id == id) it.copy(title = title.trim().take(80).ifBlank { "New chat" }, updatedAt = System.currentTimeMillis()) else it } },
-                            { id ->
-                                val remaining = chats.filterNot { it.id == id }
-                                if (remaining.isEmpty()) {
-                                    val fresh = ConversationStore.newChat()
-                                    chats = listOf(fresh); activeChatId = fresh.id
-                                } else {
-                                    chats = remaining
-                                    if (activeChatId == id) activeChatId = remaining.maxByOrNull { it.updatedAt }!!.id
-                                }
-                            },
+                            activity, conversation, { conversation = it },
                             loaded != null || npuReady, npuReady, engine, fg, muted, glass, accent,
                             models.firstOrNull { it.uri == prefs.getString("heavy_model_uri", null) }
                                 ?: models.firstOrNull { it.name.contains(preferredModel, true) }
@@ -371,7 +359,7 @@ private fun QnetApp(activity: ComponentActivity) {
                             })
                         "Device" -> DeviceScreen(activity, fg, muted, glass)
                         else -> SettingsScreen(activity, theme, profile, threads, fg, muted, glass, accent,
-                            { chats = chats.map { if (it.id == activeChatId) it.copy(messages = emptyList(), title = "New chat", updatedAt = System.currentTimeMillis()) else it } },
+                            { conversation = emptyList(); scope.launch { withContext(Dispatchers.IO) { runCatching { ConversationStore.clear(activity) } } } },
                             { theme = it; prefs.edit().putString("theme", it.name).apply() },
                             { profile = it; threads = when (it) {
                         Profile.SAVER -> (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
@@ -519,30 +507,9 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
 }
 
 @Composable
-private fun ChatScreen(
-    activity: ComponentActivity,
-    messages: List<Message>,
-    setMessages: (List<Message>) -> Unit,
-    chatId: String,
-    chatTitle: String,
-    chats: List<ChatConversation>,
-    selectChat: (String) -> Unit,
-    newChat: () -> Unit,
-    renameChat: (String, String) -> Unit,
-    deleteChat: (String) -> Unit,
-    loaded: Boolean, useNpu: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color,
-    heavyModel: Model?, threads: Int, onNpuState: (Boolean, String) -> Unit, openSettings: () -> Unit
-) {
+private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, setMessages: (List<Message>) -> Unit, loaded: Boolean, useNpu: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, heavyModel: Model?, threads: Int, onNpuState: (Boolean, String) -> Unit, openSettings: () -> Unit) {
     var draft by remember { mutableStateOf("") }
-    var showChatHistory by remember { mutableStateOf(false) }
-    var renameChatId by remember { mutableStateOf<String?>(null) }
-    var renameDraft by remember { mutableStateOf("") }
-    var deleteChatId by remember { mutableStateOf<String?>(null) }
     var attachments by remember { mutableStateOf(listOf<QnetDocument>()) }
-    LaunchedEffect(chatId) {
-        draft = ""
-        attachments = emptyList()
-    }
     var documentLoading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -698,10 +665,7 @@ private fun ChatScreen(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(if (generating) "Q is thinking…" else "Qnet", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable(enabled = !generating) { showChatHistory = true }) {
-                    Text(chatTitle, color = muted, fontSize = 10.sp, maxLines = 1)
-                    Text("  ▾", color = accent, fontSize = 11.sp)
-                }
+                Text(if (loaded) (if (useNpu) "On-device · NPU" else "On-device · CPU") else "Choose a model in Models", color = muted, fontSize = 10.sp, maxLines = 1)
             }
             Text("⚙", color = fg, fontSize = 21.sp, modifier = Modifier
                 .background(glass.copy(alpha = .7f), CircleShape)
@@ -853,80 +817,6 @@ private fun ChatScreen(
             }
             Text("Qnet can make mistakes. Check important information.", color = muted.copy(alpha = .78f), fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 3.dp))
         }
-    }
-
-    if (showChatHistory) {
-        AlertDialog(
-            onDismissRequest = { showChatHistory = false },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Your chats", color = fg, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { showChatHistory = false; newChat() }) { Text("+ New chat", color = accent) }
-                }
-            },
-            text = {
-                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-                    chats.sortedByDescending { it.updatedAt }.forEach { chat ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                                .background(if (chat.id == chatId) accent.copy(alpha = .10f) else Color.Transparent, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 8.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f).clickable {
-                                selectChat(chat.id)
-                                showChatHistory = false
-                            }.padding(vertical = 3.dp)) {
-                                Text(chat.title, color = fg, fontSize = 12.sp, maxLines = 1, fontWeight = if (chat.id == chatId) FontWeight.SemiBold else FontWeight.Normal)
-                                Text(if (chat.messages.isEmpty()) "Empty conversation" else chat.messages.count { it.role == "You" }.toString() + " messages · " + chat.messages.size + " entries",
-                                    color = muted, fontSize = 9.sp)
-                            }
-                            Text("✎", color = accent, fontSize = 16.sp, modifier = Modifier.clickable {
-                                renameChatId = chat.id
-                                renameDraft = chat.title
-                            }.padding(horizontal = 8.dp, vertical = 6.dp))
-                            Text("×", color = Color(0xFFE07878), fontSize = 18.sp, modifier = Modifier.clickable {
-                                deleteChatId = chat.id
-                            }.padding(horizontal = 8.dp, vertical = 5.dp))
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showChatHistory = false }) { Text("Close", color = accent) } }
-        )
-    }
-
-    if (renameChatId != null) {
-        AlertDialog(
-            onDismissRequest = { renameChatId = null },
-            title = { Text("Rename chat") },
-            text = {
-                OutlinedTextField(value = renameDraft, onValueChange = { renameDraft = it.take(80) },
-                    singleLine = true, label = { Text("Chat name") })
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    renameChatId?.let { renameChat(it, renameDraft) }
-                    renameChatId = null
-                }) { Text("Save", color = accent) }
-            },
-            dismissButton = { TextButton(onClick = { renameChatId = null }) { Text("Cancel") } }
-        )
-    }
-
-    if (deleteChatId != null) {
-        AlertDialog(
-            onDismissRequest = { deleteChatId = null },
-            title = { Text("Delete this chat?") },
-            text = { Text("The conversation and its local history will be permanently deleted from this device.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    deleteChatId?.let { deleteChat(it) }
-                    deleteChatId = null
-                }) { Text("Delete", color = Color(0xFFE07878)) }
-            },
-            dismissButton = { TextButton(onClick = { deleteChatId = null }) { Text("Cancel") } }
-        )
     }
 }
 
