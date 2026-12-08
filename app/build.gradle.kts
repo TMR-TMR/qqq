@@ -16,8 +16,24 @@ android {
         targetSdk = 35
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++17") } }
-        versionCode = 15
-        versionName = "0.15.0"
+        versionCode = 16
+        versionName = "0.16.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getenv("QNET_KEYSTORE_PATH") ?: "missing-qnet-release.jks")
+            storePassword = System.getenv("QNET_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("QNET_KEY_ALIAS")
+            keyPassword = System.getenv("QNET_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures { compose = true; buildConfig = true }
