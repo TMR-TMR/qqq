@@ -454,6 +454,19 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
     var generating by remember { mutableStateOf(false) }
     var activityLabel by remember { mutableStateOf("Preparing your prompt") }
     var showActions by remember { mutableStateOf(false) }
+    var pendingExportText by remember { mutableStateOf("") }
+    val docxExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { uri ->
+        if (uri != null) scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { DocumentExporter.write(activity, uri, pendingExportText, "docx") } }
+            activityLabel = result.fold({ "DOCX saved locally" }, { "Export failed: " + (it.message ?: "unknown error") })
+        }
+    }
+    val textExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { DocumentExporter.write(activity, uri, pendingExportText, "txt") } }
+            activityLabel = result.fold({ "TXT saved locally" }, { "Export failed: " + (it.message ?: "unknown error") })
+        }
+    }
     val chatListState = rememberLazyListState()
     val pulse = rememberInfiniteTransition(label = "qnet-generation")
     val pulseAlpha by pulse.animateFloat(.35f, 1f, infiniteRepeatable(tween(720, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
@@ -613,7 +626,12 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                                         m.text + if (generating && m == messages.lastOrNull()) " ▍" else "",
                                         color = fg, fontSize = 15.sp, lineHeight = 24.sp,
                                         modifier = Modifier.fillMaxWidth().animateContentSize(tween(120))
-                                    )
+                                    )                                    if (m == messages.lastOrNull() && !generating && m.text.isNotBlank()) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                                            Text("Save DOCX", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { pendingExportText = m.text; docxExport.launch("Qnet-document.docx") }.padding(vertical = 5.dp))
+                                            Text("Save TXT", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { pendingExportText = m.text; textExport.launch("Qnet-document.txt") }.padding(vertical = 5.dp))
+                                        }
+                                    }
                                 }
                             }
                         }
