@@ -39,6 +39,7 @@ object DocumentReader {
         val isText = lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".csv") ||
             lower.endsWith(".json") || lower.endsWith(".xml") || lower.endsWith(".html") ||
             mime.startsWith("text/") || mime.contains("json") || mime.contains("xml")
+        if (lower.endsWith(".csv")) return SpreadsheetReader.readCsv(context, uri, name)
         if (isText) {
             val text = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: return QnetDocument(name, "Text", warning = "Android could not read this file.")
@@ -52,9 +53,10 @@ object DocumentReader {
                     val entries = readZip(context, uri, setOf("word/document.xml", "word/header1.xml", "word/footer1.xml"))
                     bounded(name, "DOCX", entries.entries.sortedBy { it.key }.joinToString("\n") { extractTags(it.value, "t") })
                 }
-                lower.endsWith(".xlsx") || mime.contains("spreadsheetml") -> readXlsx(context, name, uri)
+                lower.endsWith(".xlsx") || mime.contains("spreadsheetml") -> SpreadsheetReader.readXlsx(context, uri, name)
                 lower.endsWith(".pptx") || mime.contains("presentationml") -> readPptx(context, name, uri)
-                lower.endsWith(".odt") || lower.endsWith(".ods") || lower.endsWith(".odp") -> {
+                lower.endsWith(".ods") -> SpreadsheetReader.readOds(context, uri, name)
+                lower.endsWith(".odt") || lower.endsWith(".odp") -> {
                     val xml = readZip(context, uri, setOf("content.xml"))["content.xml"].orEmpty()
                     bounded(name, kind(lower), extractTags(xml, "p"))
                 }
