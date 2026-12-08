@@ -79,7 +79,14 @@ object DocumentReader {
         val text = context.contentResolver.openInputStream(uri)?.use { input ->
             PDDocument.load(input).use { document ->
                 if (document.isEncrypted) throw IllegalArgumentException("Password-protected PDF files are not supported yet.")
-                PDFTextStripper().apply { sortByPosition = true }.getText(document)
+                val stripper = PDFTextStripper().apply {
+                    sortByPosition = true
+                    startPage = 1
+                    endPage = minOf(document.numberOfPages, 200)
+                }
+                val extracted = stripper.getText(document)
+                if (document.numberOfPages > 200) extracted + "\\n\\n[Only the first 200 pages were processed.]"
+                else extracted
             }
         }.orEmpty()
         if (text.isBlank()) return QnetDocument(name, "PDF", warning = "No selectable text found. This may be a scanned PDF; OCR is not integrated yet.")
@@ -130,10 +137,11 @@ object DocumentReader {
                     val include = wanted.isEmpty() || entry.name in wanted ||
                         entry.name.startsWith("xl/worksheets/sheet") || entry.name.startsWith("ppt/slides/slide")
                     if (!entry.isDirectory && include && entry.name.endsWith(".xml")) {
-                        result[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
-                        if (result.values.sumOf { it.length } > MAX_CHARS * 4) {
-                            throw IllegalArgumentException("Office document expands beyond the extraction safety limit.")
-                        }
+                        val remaining = MAX_CHARS * 4 - result.values.sumOf { it.length }
+                        if (remaining <= 0) throw IllegalArgumentException("Office document expands beyond the extraction safety limit.")
+                        val bytes = zip.readLimited(remaining + 1)
+                        if (bytes.size > remaining) throw IllegalArgumentException("Office document expands beyond the extraction safety limit.")
+                        result[entry.name] = bytes.toString(Charsets.UTF_8)
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
@@ -141,6 +149,20 @@ object DocumentReader {
             }
         }
         return result
+    }
+
+    private fun java.util.zip.ZipInputStream.readLimited(limit: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream(minOf(limit, 8192))
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = read(buffer, 0, minOf(buffer.size, limit - total))
+            if (count <= 0) break
+            output.write(buffer, 0, count)
+            total += count
+            if (total >= limit) break
+        }
+        return output.toByteArray()
     }
 
     private fun extractTags(xml: String, tag: String): String {
