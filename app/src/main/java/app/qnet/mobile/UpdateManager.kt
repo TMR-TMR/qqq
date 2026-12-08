@@ -35,6 +35,7 @@ object UpdateManager {
             context.packageManager.getPackageInfo(context.packageName, 0).versionCode
         }
         // GitHub releases endpoint returns a JSON array.
+        val list = JSONArray(readUrl(RELEASES_API))
         val candidates = (0 until list.length()).mapNotNull { index ->
             val release = list.optJSONObject(index) ?: return@mapNotNull null
             if (release.optBoolean("draft", true)) return@mapNotNull null
