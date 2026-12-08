@@ -141,7 +141,11 @@ private fun QnetApp(activity: ComponentActivity) {
     var npuReady by remember { mutableStateOf(false) }
     var npuBusy by remember { mutableStateOf(false) }
     var npuStatus by remember { mutableStateOf("Qualcomm GenieX · NPU-ready model not downloaded") }
-    var conversation by remember { mutableStateOf(ConversationStore.load(activity)) }
+    val initialArchive = remember { ConversationStore.load(activity) }
+    var chats by remember { mutableStateOf(initialArchive.chats) }
+    var activeChatId by remember { mutableStateOf(initialArchive.activeChatId) }
+    val activeChat = chats.firstOrNull { it.id == activeChatId } ?: chats.first()
+    val conversation = activeChat.messages
     var busy by remember { mutableStateOf(false) }
     var dlId by remember { mutableStateOf<Long?>(null) }
     var dlName by remember { mutableStateOf<String?>(null) }
@@ -149,11 +153,11 @@ private fun QnetApp(activity: ComponentActivity) {
     var dlText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
-    // Debounce writes while tokens stream so local storage is not rewritten for every token.
-    LaunchedEffect(conversation) {
+    // Debounce archive writes while tokens stream. Every chat stays local to this device.
+    LaunchedEffect(chats, activeChatId) {
         delay(650)
         withContext(Dispatchers.IO) {
-            runCatching { ConversationStore.save(activity, conversation) }
+            runCatching { ConversationStore.save(activity, chats, activeChatId) }
         }
     }
 
@@ -249,7 +253,36 @@ private fun QnetApp(activity: ComponentActivity) {
                     }
                     when (page) {
                         "Chat" -> ChatScreen(
-                            activity, conversation, { conversation = it },
+                            activity, conversation,
+                            { updated ->
+                                chats = chats.map { chat ->
+                                    if (chat.id == activeChatId) {
+                                        val firstPrompt = updated.firstOrNull { it.role == "You" }?.text
+                                        val title = if (chat.title == "New chat" && !firstPrompt.isNullOrBlank())
+                                            firstPrompt.replace(Regex("\\s+"), " ").take(38).let { if (firstPrompt.length > 38) "$it…" else it }
+                                        else chat.title
+                                        chat.copy(title = title, updatedAt = System.currentTimeMillis(), messages = updated)
+                                    } else chat
+                                }
+                            },
+                            activeChat.title, chats,
+                            { id -> if (chats.any { it.id == id }) activeChatId = id },
+                            {
+                                val fresh = ConversationStore.newChat()
+                                chats = (listOf(fresh) + chats).take(50)
+                                activeChatId = fresh.id
+                            },
+                            { id, title -> chats = chats.map { if (it.id == id) it.copy(title = title.trim().take(80).ifBlank { "New chat" }, updatedAt = System.currentTimeMillis()) else it } },
+                            { id ->
+                                val remaining = chats.filterNot { it.id == id }
+                                if (remaining.isEmpty()) {
+                                    val fresh = ConversationStore.newChat()
+                                    chats = listOf(fresh); activeChatId = fresh.id
+                                } else {
+                                    chats = remaining
+                                    if (activeChatId == id) activeChatId = remaining.maxByOrNull { it.updatedAt }!!.id
+                                }
+                            },
                             loaded != null || npuReady, npuReady, engine, fg, muted, glass, accent,
                             models.firstOrNull { it.uri == prefs.getString("heavy_model_uri", null) }
                                 ?: models.firstOrNull { it.name.contains(preferredModel, true) }
@@ -359,7 +392,7 @@ private fun QnetApp(activity: ComponentActivity) {
                             })
                         "Device" -> DeviceScreen(activity, fg, muted, glass)
                         else -> SettingsScreen(activity, theme, profile, threads, fg, muted, glass, accent,
-                            { conversation = emptyList(); scope.launch { withContext(Dispatchers.IO) { runCatching { ConversationStore.clear(activity) } } } },
+                            { chats = chats.map { if (it.id == activeChatId) it.copy(messages = emptyList(), title = "New chat", updatedAt = System.currentTimeMillis()) else it } },
                             { theme = it; prefs.edit().putString("theme", it.name).apply() },
                             { profile = it; threads = when (it) {
                         Profile.SAVER -> (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
@@ -507,7 +540,19 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
 }
 
 @Composable
-private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, setMessages: (List<Message>) -> Unit, loaded: Boolean, useNpu: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color, heavyModel: Model?, threads: Int, onNpuState: (Boolean, String) -> Unit, openSettings: () -> Unit) {
+private fun ChatScreen(
+    activity: ComponentActivity,
+    messages: List<Message>,
+    setMessages: (List<Message>) -> Unit,
+    chatTitle: String,
+    chats: List<ChatConversation>,
+    selectChat: (String) -> Unit,
+    newChat: () -> Unit,
+    renameChat: (String, String) -> Unit,
+    deleteChat: (String) -> Unit,
+    loaded: Boolean, useNpu: Boolean, engine: String, fg: Color, muted: Color, glass: Color, accent: Color,
+    heavyModel: Model?, threads: Int, onNpuState: (Boolean, String) -> Unit, openSettings: () -> Unit
+) {
     var draft by remember { mutableStateOf("") }
     var attachments by remember { mutableStateOf(listOf<QnetDocument>()) }
     var documentLoading by remember { mutableStateOf(false) }
