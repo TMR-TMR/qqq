@@ -36,17 +36,17 @@ object SpreadsheetReader {
             if (output.isNotEmpty()) output.append("\n\n")
             output.append("SHEET: ").append(sheetName).append('\n')
             output.append("CELL | VALUE | FORMULA\n")
-            val rows = Regex("<row\b([^>]*)>(.*?)</row>", RegexOption.DOT_MATCHES_ALL).findAll(xml)
+            val rows = Regex("<row\\b([^>]*)>(.*?)</row>", RegexOption.DOT_MATCHES_ALL).findAll(xml)
             rows.forEach { row ->
-                val rowNumber = Regex("""\br="(\d+)"""").find(row.groupValues[1])?.groupValues?.get(1) ?: "?"
-                val rowCells = Regex("<c\b([^>]*)>(.*?)</c>", RegexOption.DOT_MATCHES_ALL)
+                val rowNumber = Regex("""\\br="(\d+)"""").find(row.groupValues[1])?.groupValues?.get(1) ?: "?"
+                val rowCells = Regex("<c\\b([^>]*)>(.*?)</c>", RegexOption.DOT_MATCHES_ALL)
                     .findAll(row.groupValues[2])
                 rowCells.forEach { cell ->
                     if (++cellsSeen > MAX_CELLS) throw IllegalArgumentException("Spreadsheet exceeds the 20,000-cell extraction limit.")
                     val attrs = cell.groupValues[1]
                     val body = cell.groupValues[2]
-                    val address = Regex("""\br="([^"]+)"""").find(attrs)?.groupValues?.get(1) ?: "row$rowNumber"
-                    val type = Regex("""\bt="([^"]+)"""").find(attrs)?.groupValues?.get(1).orEmpty()
+                    val address = Regex("""\\br="([^"]+)"""").find(attrs)?.groupValues?.get(1) ?: "row$rowNumber"
+                    val type = Regex("""\\bt="([^"]+)"""").find(attrs)?.groupValues?.get(1).orEmpty()
                     val rawValue = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1).orEmpty()
                     val value = when (type) {
                         "s" -> shared.getOrNull(rawValue.toIntOrNull() ?: -1).orEmpty()
@@ -54,7 +54,7 @@ object SpreadsheetReader {
                         "b" -> if (rawValue == "1") "TRUE" else "FALSE"
                         else -> decode(rawValue)
                     }
-                    val formula = Regex("<f\b[^>]*>(.*?)</f>", RegexOption.DOT_MATCHES_ALL)
+                    val formula = Regex("<f\\b[^>]*>(.*?)</f>", RegexOption.DOT_MATCHES_ALL)
                         .find(body)?.groupValues?.get(1)?.let { "=$it" }.orEmpty()
                     if (value.isNotBlank() || formula.isNotBlank()) {
                         output.append(address).append(" | ").append(value.ifBlank { "[formula result unavailable]" })
@@ -75,10 +75,10 @@ object SpreadsheetReader {
         val output = StringBuilder("SHEET: Sheet 1\n")
         var rowIndex = 0
         var cellsSeen = 0
-        Regex("<table:table-row\b[^>]*>(.*?)</table:table-row>", RegexOption.DOT_MATCHES_ALL).findAll(xml).forEach { row ->
+        Regex("<table:table-row\\b[^>]*>(.*?)</table:table-row>", RegexOption.DOT_MATCHES_ALL).findAll(xml).forEach { row ->
             rowIndex++
             val values = mutableListOf<String>()
-            Regex("<table:table-cell\b([^>]*)>(.*?)</table:table-cell>|<table:covered-table-cell\b[^>]*/?>", RegexOption.DOT_MATCHES_ALL)
+            Regex("<table:table-cell\\b([^>]*)>(.*?)</table:table-cell>|<table:covered-table-cell\\b[^>]*/?>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(row.groupValues[1]).forEach { cell ->
                     if (++cellsSeen > MAX_CELLS) throw IllegalArgumentException("Spreadsheet exceeds the 20,000-cell extraction limit.")
                     val attrs = cell.groupValues.getOrNull(1).orEmpty()
@@ -86,7 +86,7 @@ object SpreadsheetReader {
                     val repeat = Regex("""table:number-columns-repeated="(\d+)"""").find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 100) ?: 1
                     val value = Regex("""(?:office:string-value|office:value)="([^"]+)"""").find(attrs)?.groupValues?.get(1)?.let(::decode)
                         ?: extractText(body)
-                    repeat.coerceAtMost(100).forEach { values += value }
+                    repeat(repeat.coerceAtMost(100)) { values += value }
                 }
             if (values.any { it.isNotBlank() }) {
                 output.append("ROW ").append(rowIndex).append(": ").append(values.joinToString(" | ")).append('\n')
@@ -142,10 +142,10 @@ object SpreadsheetReader {
     }
 
     private fun parseSharedStrings(xml: String): List<String> =
-        Regex("<si\b[^>]*>(.*?)</si>", RegexOption.DOT_MATCHES_ALL).findAll(xml).map { extractText(it.groupValues[1]) }.toList()
+        Regex("<si\\b[^>]*>(.*?)</si>", RegexOption.DOT_MATCHES_ALL).findAll(xml).map { extractText(it.groupValues[1]) }.toList()
 
     private fun parseRelationships(xml: String): Map<String, String> =
-        Regex("<Relationship\b([^>]*)/?>").findAll(xml).mapNotNull { match ->
+        Regex("<Relationship\\b([^>]*)/?>").findAll(xml).mapNotNull { match ->
             val attrs = match.groupValues[1]
             val id = Regex("""Id="([^"]+)"""").find(attrs)?.groupValues?.get(1)
             val target = Regex("""Target="([^"]+)"""").find(attrs)?.groupValues?.get(1)
@@ -153,7 +153,7 @@ object SpreadsheetReader {
         }.toMap()
 
     private fun parseSheetNames(xml: String): List<Pair<String, String>> =
-        Regex("<sheet\b([^>]*)/?>").findAll(xml).mapNotNull { match ->
+        Regex("<sheet\\b([^>]*)/?>").findAll(xml).mapNotNull { match ->
             val attrs = match.groupValues[1]
             val name = Regex("""name="([^"]+)"""").find(attrs)?.groupValues?.get(1)
             val rel = Regex("""r:id="([^"]+)"""").find(attrs)?.groupValues?.get(1)
@@ -192,7 +192,7 @@ object SpreadsheetReader {
     }
 
     private fun extractText(xml: String): String =
-        Regex("<(?:[A-Za-z0-9_]+:)?t\b[^>]*>(.*?)</(?:[A-Za-z0-9_]+:)?t>", RegexOption.DOT_MATCHES_ALL)
+        Regex("<(?:[A-Za-z0-9_]+:)?t\\b[^>]*>(.*?)</(?:[A-Za-z0-9_]+:)?t>", RegexOption.DOT_MATCHES_ALL)
             .findAll(xml).joinToString(" ") { decode(it.groupValues[1].replace(Regex("<[^>]+>"), "")) }
             .replace(Regex("\\s+"), " ").trim()
 
