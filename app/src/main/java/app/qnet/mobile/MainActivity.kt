@@ -669,6 +669,23 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                     CatMascot(accent = accent, thinking = false, size = 66.dp)
                     Text("What can I help with?", color = fg, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
                     Text(if (loaded) "Ask a question, attach a file, or describe what you want to create." else "Choose your chat model in Models to begin.", color = muted, fontSize = 13.sp, lineHeight = 19.sp)
+                    if (loaded) {
+                        Spacer(Modifier.height(5.dp))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("Explain a topic", "Summarize", "Brainstorm").forEach { suggestion ->
+                                Text(suggestion, color = accent, fontSize = 11.sp,
+                                    modifier = Modifier.background(glass, RoundedCornerShape(18.dp))
+                                        .border(1.dp, accent.copy(alpha = .28f), RoundedCornerShape(18.dp))
+                                        .clickable {
+                                            draft = when (suggestion) {
+                                                "Explain a topic" -> "Explain this topic simply: "
+                                                "Summarize" -> "Summarize the following: "
+                                                else -> "Help me brainstorm ideas for: "
+                                            }
+                                        }.padding(horizontal = 12.dp, vertical = 9.dp))
+                            }
+                        }
+                    }
                 }
             } else {
                 LazyColumn(
