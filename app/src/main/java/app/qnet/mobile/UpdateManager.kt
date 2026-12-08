@@ -72,7 +72,8 @@ object UpdateManager {
     }
 
     fun downloadAndVerify(context: Context, update: QnetUpdate, onProgress: (Int) -> Unit): File {
-        val target = File(context.cacheDir, "qnet-update-${update.versionCode}.apk")
+        val updateFolder = File(context.cacheDir, "qnet-updates").apply { mkdirs() }
+        val target = File(updateFolder, "qnet-update-${update.versionCode}.apk")
         val connection = URL(update.apkUrl).openConnection() as HttpURLConnection
         connection.connectTimeout = 20_000
         connection.readTimeout = 60_000
