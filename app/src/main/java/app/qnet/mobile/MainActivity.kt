@@ -72,7 +72,7 @@ private enum class Profile(val label: String, val hint: String) {
 }
 private data class Model(val name: String, val size: String, val uri: String, val source: String = "Imported")
 private data class Catalog(val name: String, val size: String, val detail: String, val url: String, val file: String)
-private data class Message(val role: String, val text: String)
+data class Message(val role: String, val text: String)
 
 private fun prepareModelFile(activity: ComponentActivity, model: Model): File {
     val folder = File(activity.filesDir, "models").apply { mkdirs() }
@@ -141,13 +141,22 @@ private fun QnetApp(activity: ComponentActivity) {
     var npuReady by remember { mutableStateOf(false) }
     var npuBusy by remember { mutableStateOf(false) }
     var npuStatus by remember { mutableStateOf("Qualcomm GenieX · NPU-ready model not downloaded") }
-    var conversation by remember { mutableStateOf(listOf<Message>()) }
+    var conversation by remember { mutableStateOf(ConversationStore.load(activity)) }
     var busy by remember { mutableStateOf(false) }
     var dlId by remember { mutableStateOf<Long?>(null) }
     var dlName by remember { mutableStateOf<String?>(null) }
     var dlProgress by remember { mutableFloatStateOf(0f) }
     var dlText by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+
+    // Debounce writes while tokens stream so local storage is not rewritten for every token.
+    LaunchedEffect(conversation) {
+        delay(650)
+        withContext(Dispatchers.IO) {
+            runCatching { ConversationStore.save(activity, conversation) }
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val valid = runCatching { activity.contentResolver.openInputStream(uri)?.use { s -> val b = ByteArray(4); s.read(b) == 4 && b.contentEquals("GGUF".toByteArray()) } ?: false }.getOrDefault(false)
@@ -350,6 +359,7 @@ private fun QnetApp(activity: ComponentActivity) {
                             })
                         "Device" -> DeviceScreen(activity, fg, muted, glass)
                         else -> SettingsScreen(activity, theme, profile, threads, fg, muted, glass, accent,
+                            { conversation = emptyList(); scope.launch { withContext(Dispatchers.IO) { runCatching { ConversationStore.clear(activity) } } } },
                             { theme = it; prefs.edit().putString("theme", it.name).apply() },
                             { profile = it; threads = when (it) {
                         Profile.SAVER -> (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
@@ -1019,7 +1029,8 @@ private fun UpdatesPanel(activity: ComponentActivity, fg: Color, muted: Color, g
 
 @Composable
 private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: Profile, threads: Int, fg: Color, muted: Color, glass: Color, accent: Color,
-    setTheme: (QTheme) -> Unit, setProfile: (Profile) -> Unit, setThreads: (Int) -> Unit) {
+    clearConversation: () -> Unit, setTheme: (QTheme) -> Unit, setProfile: (Profile) -> Unit, setThreads: (Int) -> Unit) {
+    var confirmClear by remember { mutableStateOf(false) }
     val max = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
     val pm = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
     val thermal = if (Build.VERSION.SDK_INT >= 29) runCatching { pm.currentThermalStatus }.getOrNull() else null
@@ -1037,9 +1048,30 @@ private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: 
             } }
             item { Panel(fg, glass) { Text("Thermal protection", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current Android thermal state: $tempStatus", color = accent, fontSize = 11.sp); Text("Thermal telemetry is read from Android. Automatic throttling/pause policies are a future step.", color = muted, fontSize = 10.sp) } }
             item { Panel(fg, glass) { Text("Acceleration", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Qnet now includes Qualcomm GenieX 0.10.0. On supported Snapdragon devices, the dedicated Qwen3 0.6B Q4_0 profile runs through the llama.cpp Hexagon backend on the NPU. Existing imported GGUF models still use the CPU backend until they are loaded through GenieX. Real-device validation is still required.", color = muted, fontSize = 11.sp, lineHeight = 17.sp) } }
+            item { Panel(fg, glass) {
+                Text("Local chat storage", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Your current conversation is saved only in Qnet's private app storage and restored when you reopen the app. It is not uploaded.", color = muted, fontSize = 10.sp, lineHeight = 15.sp)
+                TextButton(onClick = { confirmClear = true }) { Text("Clear conversation", color = Color(0xFFE07878)) }
+            } }
             item { UpdatesPanel(activity, fg, muted, glass, accent) }
             item { Panel(fg, glass) { Text("About Qnet", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Local-first AI workspace. Model support and acceleration depend on the selected runtime and device. Some media-generation engines are not yet integrated.", color = muted, fontSize = 10.sp, lineHeight = 15.sp) } }
         }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear this conversation?") },
+            text = { Text("This permanently deletes the locally saved chat from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    clearConversation()
+                }) { Text("Clear", color = Color(0xFFE07878)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
