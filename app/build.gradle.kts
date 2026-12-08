@@ -16,8 +16,8 @@ android {
         targetSdk = 35
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++17") } }
-        versionCode = 14
-        versionName = "0.14.0"
+        versionCode = 15
+        versionName = "0.15.0"
     }
 
     buildFeatures { compose = true }
@@ -36,6 +36,7 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("com.qualcomm.qti:geniex-android:0.10.0")
     implementation("androidx.compose.ui:ui")
