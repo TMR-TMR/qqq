@@ -265,7 +265,7 @@ private fun QnetApp(activity: ComponentActivity) {
                                     } else chat
                                 }
                             },
-                            activeChat.title, chats,
+                            activeChat.id, activeChat.title, chats,
                             { id -> if (chats.any { it.id == id }) activeChatId = id },
                             {
                                 val fresh = ConversationStore.newChat()
@@ -544,6 +544,7 @@ private fun ChatScreen(
     activity: ComponentActivity,
     messages: List<Message>,
     setMessages: (List<Message>) -> Unit,
+    chatId: String,
     chatTitle: String,
     chats: List<ChatConversation>,
     selectChat: (String) -> Unit,
@@ -559,7 +560,7 @@ private fun ChatScreen(
     var renameDraft by remember { mutableStateOf("") }
     var deleteChatId by remember { mutableStateOf<String?>(null) }
     var attachments by remember { mutableStateOf(listOf<QnetDocument>()) }
-    LaunchedEffect(chatTitle) {
+    LaunchedEffect(chatId) {
         draft = ""
         attachments = emptyList()
     }
@@ -889,7 +890,7 @@ private fun ChatScreen(
                     chats.sortedByDescending { it.updatedAt }.forEach { chat ->
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                                .background(if (chat.title == chatTitle) accent.copy(alpha = .10f) else Color.Transparent, RoundedCornerShape(12.dp))
+                                .background(if (chat.id == chatId) accent.copy(alpha = .10f) else Color.Transparent, RoundedCornerShape(12.dp))
                                 .padding(horizontal = 8.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -897,7 +898,7 @@ private fun ChatScreen(
                                 selectChat(chat.id)
                                 showChatHistory = false
                             }.padding(vertical = 3.dp)) {
-                                Text(chat.title, color = fg, fontSize = 12.sp, maxLines = 1, fontWeight = if (chat.title == chatTitle) FontWeight.SemiBold else FontWeight.Normal)
+                                Text(chat.title, color = fg, fontSize = 12.sp, maxLines = 1, fontWeight = if (chat.id == chatId) FontWeight.SemiBold else FontWeight.Normal)
                                 Text(if (chat.messages.isEmpty()) "Empty conversation" else chat.messages.count { it.role == "You" }.toString() + " messages · " + chat.messages.size + " entries",
                                     color = muted, fontSize = 9.sp)
                             }
