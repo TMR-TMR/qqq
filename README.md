@@ -8,7 +8,7 @@ Qnet is an Android-first local-AI workspace focused on on-device inference, tran
 |---|---|
 | First-launch setup | Animated onboarding with appearance and compute preferences |
 | Appearance | System light/dark mode plus Liquid Glass, Material You, Qnet Dark and Clean Light |
-| Chat UI | ChatGPT-inspired borderless assistant messages, rounded user bubbles, bottom composer, streaming cursor and animated composer growth; current conversation is saved locally and restored on launch |
+| Chat UI | ChatGPT-inspired borderless assistant messages, rounded user bubbles, bottom composer, streaming cursor and animated composer growth; multiple conversations are saved locally and restored on launch |
 | Document attachments | TXT, Markdown, CSV, JSON, XML, HTML, RTF, PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP extraction; CSV/XLSX/ODS retain table rows, sheet names and cell/formula references where available |
 | Chat settings | Quick settings shortcut in the chat header |
 | Model catalog | Qwen2.5, Llama 3.2 1B and SmolLM2 GGUF text models; first-run selection of the preferred specialist model |
@@ -38,7 +38,7 @@ Generation is performed on a background dispatcher so the UI remains responsive.
 
 The expandable activity panel reports high-level execution status such as prompt preparation and token generation. It does not expose hidden chain-of-thought or private internal reasoning.
 
-The legacy GGUF loader remains CPU-only and defaults to at most four inference worker threads, a 1,024-token context, and a 256-token batch. Qualcomm GenieX downloads `unsloth/Qwen3-0.6B-GGUF` at Q4_0 for the lightweight NPU dispatcher. ModelPaths.runtime_id and ModelPaths.compute_unit are used as authoritative metadata; if the model manager returns stale plugin metadata, Qnet retries GenieX automatic plugin selection and its default Snapdragon NPU device. GenieX also reports TTFT and decoding speed. Actual speed and successful HTP initialization must be checked on the target OPPO device. Generation speed depends on model size, quantization, thermal state, and available RAM. The current chat history is held in memory and is not yet persisted as separate conversations. Stop-generation cancellation is not implemented yet.
+The legacy GGUF loader remains CPU-only and defaults to at most four inference worker threads, a 1,024-token context, and a 256-token batch. Qualcomm GenieX downloads `unsloth/Qwen3-0.6B-GGUF` at Q4_0 for the lightweight NPU dispatcher. ModelPaths.runtime_id and ModelPaths.compute_unit are used as authoritative metadata; if the model manager returns stale plugin metadata, Qnet retries GenieX automatic plugin selection and its default Snapdragon NPU device. GenieX also reports TTFT and decoding speed. Actual speed and successful HTP initialization must be checked on the target OPPO device. Generation speed depends on model size, quantization, thermal state, and available RAM. Chat history is stored as a local archive of up to 50 conversations. Stop-generation cancellation is not implemented yet.
 
 ## Appearance and device behavior
 
@@ -54,7 +54,7 @@ Image, video and music generation still require dedicated inference runtimes and
 
 - The updated build still requires validation on a physical phone, including actual generation time and memory use on the target device.
 - Not every GGUF chat template is supported by the pinned llama.cpp version.
-- PDF OCR for scanned pages, legacy binary Office formats, image/audio/video generation, audio/video understanding, stop-generation cancellation, persistent multi-chat history, resumable downloads, automatic thermal throttling, and Adreno GPU chat are not implemented.
+- PDF OCR for scanned pages, legacy binary Office formats, image/audio/video generation, audio/video understanding, stop-generation cancellation, resumable downloads, automatic thermal throttling, and Adreno GPU chat are not implemented.
 - Large models can exhaust available RAM or storage.
 - The generated Qnet glass-orbit chat icon is included as the launcher artwork. The previously mentioned `qnet_fullsize_q.svg` source file has not been supplied.
 
