@@ -2,7 +2,7 @@
 
 Qnet is an Android-first local-AI workspace focused on on-device inference, transparent hardware capability reporting, and a polished Liquid Glass-inspired interface.
 
-## Current development build: 0.17.0
+## Current development build: 0.18.0
 
 | Area | Status |
 |---|---|
@@ -151,3 +151,12 @@ Qualcomm documents `llama_cpp` as the GGUF runtime and `npu` as the Hexagon comp
 - Storage is bounded to the latest 120 messages and 300,000 characters to avoid unbounded growth.
 - Added a confirmation-protected Clear conversation action in Settings.
 - This is persistence for the current conversation, not yet a multi-chat history or conversation archive.
+
+
+## 0.18.0 — multi-chat history
+
+- Replaced the single saved conversation with a local archive of up to 50 chats.
+- Create a new chat, switch between saved conversations, rename or delete a chat.
+- Chat titles are generated from the first user message and can be edited.
+- Existing 0.17.0 single-chat data is migrated to a "Previous conversation" entry on first launch.
+- Chat archive remains in app-private storage and is written atomically; it is never uploaded.
