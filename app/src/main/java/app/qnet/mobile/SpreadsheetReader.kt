@@ -83,10 +83,10 @@ object SpreadsheetReader {
                     if (++cellsSeen > MAX_CELLS) throw IllegalArgumentException("Spreadsheet exceeds the 20,000-cell extraction limit.")
                     val attrs = cell.groupValues.getOrNull(1).orEmpty()
                     val body = cell.groupValues.getOrNull(2).orEmpty()
-                    val repeat = Regex("""table:number-columns-repeated="(\d+)"""").find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 100) ?: 1
+                    val repeatCount = Regex("""table:number-columns-repeated="(\d+)"""").find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 100) ?: 1
                     val value = Regex("""(?:office:string-value|office:value)="([^"]+)"""").find(attrs)?.groupValues?.get(1)?.let(::decode)
                         ?: extractText(body)
-                    repeat(repeat.coerceAtMost(100)) { values += value }
+                    repeat(repeatCount.coerceAtMost(100)) { values += value }
                 }
             if (values.any { it.isNotBlank() }) {
                 output.append("ROW ").append(rowIndex).append(": ").append(values.joinToString(" | ")).append('\n')
