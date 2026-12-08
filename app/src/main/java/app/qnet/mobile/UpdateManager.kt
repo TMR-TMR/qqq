@@ -48,7 +48,7 @@ object UpdateManager {
                 val asset = assets.optJSONObject(a) ?: continue
                 when (asset.optString("name")) {
                     "qnet-update.json" -> metadataUrl = asset.optString("browser_download_url")
-                    "app-debug.apk" -> {
+                    "app-release.apk" -> {
                         apkUrl = asset.optString("browser_download_url")
                         digest = asset.optString("digest")
                         size = asset.optLong("size")
