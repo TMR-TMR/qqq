@@ -2,7 +2,7 @@
 
 Qnet is an Android-first local-AI workspace focused on on-device inference, transparent hardware capability reporting, and a polished Liquid Glass-inspired interface.
 
-## Current development build: 0.13.0
+## Current development build: 0.14.0
 
 | Area | Status |
 |---|---|
@@ -115,3 +115,12 @@ Qualcomm documents `llama_cpp` as the GGUF runtime and `npu` as the Hexagon comp
 - Added Save DOCX and Save TXT actions below the latest assistant response using Android's system save dialog.
 - Replaced the launcher artwork with the minimal Q/chat-bubble mark.
 - This is an incremental document workflow milestone: PDF export, scanned-page OCR, editing existing Office files, and legacy DOC/XLS/PPT parsing are not yet integrated.
+
+
+## 0.14.0 interface update
+
+- Improved contrast of translucent surfaces in dark themes.
+- Chat composer adjusts for the on-screen keyboard.
+- Added quick-start prompts in an empty chat.
+- Assistant replies can be exported as DOCX, PDF, or TXT.
+- Model and settings screens use clearer labels and scrollable content areas.
