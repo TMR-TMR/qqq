@@ -33,20 +33,20 @@ object SpreadsheetReader {
         var cellsSeen = 0
         val output = StringBuilder()
         sheetPaths.forEachIndexed { sheetIndex, (sheetName, xml) ->
-            if (output.isNotEmpty()) output.append("\\n\\n")
-            output.append("SHEET: ").append(sheetName).append('\\n')
-            output.append("CELL | VALUE | FORMULA\\n")
+            if (output.isNotEmpty()) output.append("\n\n")
+            output.append("SHEET: ").append(sheetName).append('\n')
+            output.append("CELL | VALUE | FORMULA\n")
             val rows = Regex("<row\\b([^>]*)>(.*?)</row>", RegexOption.DOT_MATCHES_ALL).findAll(xml)
             rows.forEach { row ->
-                val rowNumber = Regex("""\\br="(\\d+)"""").find(row.groupValues[1])?.groupValues?.get(1) ?: "?"
+                val rowNumber = Regex("""\br="(\\d+)"""").find(row.groupValues[1])?.groupValues?.get(1) ?: "?"
                 val rowCells = Regex("<c\\b([^>]*)>(.*?)</c>", RegexOption.DOT_MATCHES_ALL)
                     .findAll(row.groupValues[2])
                 rowCells.forEach { cell ->
                     if (++cellsSeen > MAX_CELLS) throw IllegalArgumentException("Spreadsheet exceeds the 20,000-cell extraction limit.")
                     val attrs = cell.groupValues[1]
                     val body = cell.groupValues[2]
-                    val address = Regex("""\\br="([^"]+)"""").find(attrs)?.groupValues?.get(1) ?: "row$rowNumber"
-                    val type = Regex("""\\bt="([^"]+)"""").find(attrs)?.groupValues?.get(1).orEmpty()
+                    val address = Regex("""\br="([^"]+)"""").find(attrs)?.groupValues?.get(1) ?: "row$rowNumber"
+                    val type = Regex("""\bt="([^"]+)"""").find(attrs)?.groupValues?.get(1).orEmpty()
                     val rawValue = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1).orEmpty()
                     val value = when (type) {
                         "s" -> shared.getOrNull(rawValue.toIntOrNull() ?: -1).orEmpty()
@@ -58,12 +58,12 @@ object SpreadsheetReader {
                         .find(body)?.groupValues?.get(1)?.let { "=$it" }.orEmpty()
                     if (value.isNotBlank() || formula.isNotBlank()) {
                         output.append(address).append(" | ").append(value.ifBlank { "[formula result unavailable]" })
-                            .append(" | ").append(formula).append('\\n')
+                            .append(" | ").append(formula).append('\n')
                     }
                     if (output.length > MAX_OUTPUT_CHARS) throw IllegalArgumentException("Spreadsheet text exceeds the 100,000-character extraction limit.")
                 }
             }
-            if (sheetIndex == sheetPaths.lastIndex) output.append("\\n[End of workbook]")
+            if (sheetIndex == sheetPaths.lastIndex) output.append("\n[End of workbook]")
         }
         if (output.isBlank()) QnetDocument(name, "XLSX", warning = "No worksheet cells were found.")
         else QnetDocument(name, "XLSX", output.toString().take(MAX_OUTPUT_CHARS))
@@ -72,7 +72,7 @@ object SpreadsheetReader {
     fun readOds(context: Context, uri: Uri, name: String): QnetDocument = runCatching {
         val xml = readEntries(context, uri)["content.xml"].orEmpty()
         if (xml.isBlank()) return@runCatching QnetDocument(name, "ODS", warning = "No spreadsheet content was found.")
-        val output = StringBuilder("SHEET: Sheet 1\\n")
+        val output = StringBuilder("SHEET: Sheet 1\n")
         var rowIndex = 0
         var cellsSeen = 0
         Regex("<table:table-row\\b[^>]*>(.*?)</table:table-row>", RegexOption.DOT_MATCHES_ALL).findAll(xml).forEach { row ->
@@ -89,7 +89,7 @@ object SpreadsheetReader {
                     repeat.coerceAtMost(100).forEach { values += value }
                 }
             if (values.any { it.isNotBlank() }) {
-                output.append("ROW ").append(rowIndex).append(": ").append(values.joinToString(" | ")).append('\\n')
+                output.append("ROW ").append(rowIndex).append(": ").append(values.joinToString(" | ")).append('\n')
             }
             if (output.length > MAX_OUTPUT_CHARS) throw IllegalArgumentException("Spreadsheet text exceeds the 100,000-character extraction limit.")
         }
@@ -99,11 +99,11 @@ object SpreadsheetReader {
 
     fun readCsv(context: Context, uri: Uri, name: String): QnetDocument = runCatching {
         val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-        val delimiter = listOf(',', ';', '\\t').maxByOrNull { candidate -> raw.lineSequence().take(10).sumOf { it.count { c -> c == candidate } } } ?: ','
+        val delimiter = listOf(',', ';', '\t').maxByOrNull { candidate -> raw.lineSequence().take(10).sumOf { it.count { c -> c == candidate } } } ?: ','
         val rows = parseCsv(raw, delimiter)
-        val output = StringBuilder("TABLE: ").append(name).append("\\n")
+        val output = StringBuilder("TABLE: ").append(name).append("\n")
         rows.take(5_000).forEachIndexed { index, row ->
-            output.append("ROW ").append(index + 1).append(": ").append(row.joinToString(" | ")).append('\\n')
+            output.append("ROW ").append(index + 1).append(": ").append(row.joinToString(" | ")).append('\n')
             if (output.length > MAX_OUTPUT_CHARS) throw IllegalArgumentException("CSV text exceeds the 100,000-character extraction limit.")
         }
         QnetDocument(name, "CSV", output.toString().take(MAX_OUTPUT_CHARS))
@@ -161,7 +161,7 @@ object SpreadsheetReader {
         }.toList()
 
     private fun normalizeWorkbookPath(target: String): String {
-        val normalized = target.replace("\\\\", "/").removePrefix("/")
+        val normalized = target.replace('\\', '/').removePrefix("/")
         return if (normalized.startsWith("xl/")) normalized else "xl/" + normalized.removePrefix("./")
     }
 
@@ -177,11 +177,11 @@ object SpreadsheetReader {
                 c == '"' && quoted && i + 1 < source.length && source[i + 1] == '"' -> { field.append('"'); i++ }
                 c == '"' -> quoted = !quoted
                 c == delimiter && !quoted -> { row += field.toString(); field.setLength(0) }
-                (c == '\\n' || c == '\\r') && !quoted -> {
+                (c == '\n' || c == '\r') && !quoted -> {
                     row += field.toString(); field.setLength(0)
                     if (row.any { it.isNotBlank() }) rows += row
                     row = mutableListOf()
-                    if (c == '\\r' && i + 1 < source.length && source[i + 1] == '\\n') i++
+                    if (c == '\r' && i + 1 < source.length && source[i + 1] == '\n') i++
                 }
                 else -> field.append(c)
             }
