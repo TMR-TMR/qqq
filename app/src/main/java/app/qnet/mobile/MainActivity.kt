@@ -227,8 +227,10 @@ private fun QnetApp(activity: ComponentActivity) {
                     { setup = false; prefs.edit().putBoolean("done", true).apply(); page = "Models" })
             } else {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
-                    Header(fg, muted, accent, models.size)
-                    Spacer(Modifier.height(10.dp))
+                    if (page != "Chat") {
+                        Header(fg, muted, accent, models.size)
+                        Spacer(Modifier.height(10.dp))
+                    }
                     when (page) {
                         "Chat" -> ChatScreen(
                             activity, conversation, { conversation = it },
@@ -461,6 +463,12 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
             activityLabel = result.fold({ "DOCX saved locally" }, { "Export failed: " + (it.message ?: "unknown error") })
         }
     }
+    val pdfExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { DocumentExporter.write(activity, uri, pendingExportText, "pdf") } }
+            activityLabel = result.fold({ "PDF saved locally" }, { "Export failed: " + (it.message ?: "unknown error") })
+        }
+    }
     val textExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { DocumentExporter.write(activity, uri, pendingExportText, "txt") } }
@@ -576,21 +584,23 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CatMascot(accent = accent, thinking = generating, size = 42.dp)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Qnet", color = fg, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text(if (loaded) (if (useNpu) "NPU · " else "CPU · ") + engine else "Choose a model to start", color = muted, fontSize = 10.sp, maxLines = 1)
+                Text(if (generating) "Q is thinking…" else "Qnet", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (loaded) (if (useNpu) "On-device · NPU" else "On-device · CPU") else "Choose a model in settings", color = muted, fontSize = 10.sp, maxLines = 1)
             }
-            Text("＋", color = fg, fontSize = 23.sp, modifier = Modifier.clickable { if (!generating) setMessages(emptyList()) }.padding(horizontal = 10.dp, vertical = 7.dp))
-            Text("⚙", color = fg, fontSize = 20.sp, modifier = Modifier.clickable(onClick = openSettings).padding(start = 9.dp, end = 5.dp, top = 7.dp, bottom = 7.dp))
+            Text("⚙", color = fg, fontSize = 21.sp, modifier = Modifier
+                .background(glass.copy(alpha = .7f), CircleShape)
+                .clickable(onClick = openSettings)
+                .padding(horizontal = 12.dp, vertical = 9.dp))
         }
 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (messages.isEmpty()) {
                 Column(Modifier.align(Alignment.Center).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(accent, Color(0xFF61D8CF))), CircleShape), contentAlignment = Alignment.Center) {
-                        Text("Q", color = Color(0xFF101827), fontSize = 27.sp, fontWeight = FontWeight.Black)
-                    }
+                    CatMascot(accent = accent, thinking = false, size = 66.dp)
                     Text("What can I help with?", color = fg, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
                     Text(if (loaded) "Ask a question, attach a file, or describe what you want to create." else "Choose your chat model in Models to begin.", color = muted, fontSize = 13.sp, lineHeight = 19.sp)
                 }
@@ -615,9 +625,7 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                             }
                         } else {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.Top) {
-                                Box(Modifier.padding(top = 2.dp).size(27.dp).background(Brush.linearGradient(listOf(accent, Color(0xFF61D8CF))), CircleShape), contentAlignment = Alignment.Center) {
-                                    Text("Q", color = Color(0xFF101827), fontSize = 15.sp, fontWeight = FontWeight.Black)
-                                }
+                                CatMascot(accent = accent, thinking = generating && m == messages.lastOrNull(), size = 30.dp)
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text("Qnet", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
