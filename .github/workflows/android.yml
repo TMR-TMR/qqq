@@ -36,6 +36,11 @@ jobs:
           gradle-version: "8.11.1"
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Create update manifest
+        run: |
+          VERSION_CODE=$(grep -oE 'versionCode = [0-9]+' app/build.gradle.kts | awk '{print $3}')
+          VERSION_NAME=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | cut -d '"' -f 2)
+          printf '{ "packageName": "app.qnet.mobile", "versionCode": %s, "versionName": "%s" }\\n' "$VERSION_CODE" "$VERSION_NAME" > qnet-update.json
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
