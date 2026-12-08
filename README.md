@@ -132,3 +132,12 @@ Qualcomm documents `llama_cpp` as the GGUF runtime and `npu` as the Hexagon comp
 - Downloads the APK inside Qnet and verifies the published SHA-256 digest before installation.
 - Android's package installer performs the final confirmation; app data and downloaded models are preserved by a normal in-place update.
 - GitHub releases now include a machine-readable update manifest.
+
+
+## 0.16.0 — persistent release signing
+
+- Added a persistent Android release signing configuration backed by GitHub Actions secrets.
+- The CI workflow only publishes update-capable APK releases when all signing secrets are configured.
+- Release APKs use a stable signing identity; debug APKs remain separate CI artifacts.
+- The in-app updater now looks for the signed `app-release.apk` asset and its version manifest.
+- Keep the release keystore and its passwords backed up securely. Losing them prevents future in-place updates.
