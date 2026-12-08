@@ -2,14 +2,14 @@
 
 Qnet is an Android-first local-AI workspace focused on on-device inference, transparent hardware capability reporting, and a polished Liquid Glass-inspired interface.
 
-## Current development build: 0.11.0
+## Current development build: 0.12.0
 
 | Area | Status |
 |---|---|
 | First-launch setup | Animated onboarding with appearance and compute preferences |
 | Appearance | System light/dark mode plus Liquid Glass, Material You, Qnet Dark and Clean Light |
 | Chat UI | ChatGPT-inspired borderless assistant messages, rounded user bubbles, bottom composer, streaming cursor and animated composer growth |
-| Document attachments | TXT, Markdown, CSV, JSON, XML, HTML, RTF, PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP text extraction; long files are summarized section-by-section before specialist analysis |
+| Document attachments | TXT, Markdown, CSV, JSON, XML, HTML, RTF, PDF, DOCX, XLSX, PPTX, ODT, ODS and ODP extraction; CSV/XLSX/ODS retain table rows, sheet names and cell/formula references where available |
 | Chat settings | Quick settings shortcut in the chat header |
 | Model catalog | Qwen2.5, Llama 3.2 1B and SmolLM2 GGUF text models; first-run selection of the preferred specialist model |
 | User model import | GGUF header validation and persistent library |
@@ -68,6 +68,14 @@ Package: `app.qnet.mobile`
 
 Qnet integrates the Qualcomm GenieX Android SDK (`com.qualcomm.qti:geniex-android:0.10.0`). The app can download the Qwen3 0.6B Q4_0 GGUF model from Hugging Face through GenieX. ModelPaths metadata is used to select the plugin and compute unit; an automatic plugin-selection retry is attempted if metadata is stale. The legacy imported-GGUF loader remains available as CPU fallback. The SDK supports Snapdragon 8 Elite Gen 5 (SM8850); the app's NPU runtime has not yet been validated on the physical OPPO handset.
 
+
+## Qnet 0.12.0 changes
+
+- Added a dedicated offline spreadsheet reader for CSV, XLSX and ODS.
+- XLSX extraction resolves worksheet names and workbook relationships, preserves cell addresses, row boundaries, shared/inline strings, booleans, cached values and formulas.
+- ODS extraction reads table rows and repeated columns; CSV parsing handles quoted fields, escaped quotes and common comma/semicolon/tab delimiters.
+- Spreadsheet attachments add explicit table-analysis guidance so the model preserves headers, exact figures, units and formulas instead of treating the sheet as unstructured prose.
+- Added extraction limits of 20,000 cells, 4 MB per XML entry and 100,000 output characters. Formula calculation is not performed by the reader; it exposes formulas and any cached results present in the file.
 
 ## Qnet 0.11.0 changes
 
