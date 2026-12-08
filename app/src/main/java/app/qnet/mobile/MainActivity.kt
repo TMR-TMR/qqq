@@ -626,7 +626,8 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                                         m.text + if (generating && m == messages.lastOrNull()) " ▍" else "",
                                         color = fg, fontSize = 15.sp, lineHeight = 24.sp,
                                         modifier = Modifier.fillMaxWidth().animateContentSize(tween(120))
-                                    )                                    if (m == messages.lastOrNull() && !generating && m.text.isNotBlank()) {
+                                    )
+                                    if (m == messages.lastOrNull() && !generating && m.text.isNotBlank()) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                                             Text("Save DOCX", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { pendingExportText = m.text; docxExport.launch("Qnet-document.docx") }.padding(vertical = 5.dp))
                                             Text("Save TXT", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { pendingExportText = m.text; textExport.launch("Qnet-document.txt") }.padding(vertical = 5.dp))
