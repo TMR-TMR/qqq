@@ -361,6 +361,34 @@ private fun QnetApp(activity: ComponentActivity) {
 }
 
 @Composable
+private fun CatMascot(accent: Color, thinking: Boolean, size: androidx.compose.ui.unit.Dp) {
+    val motion = rememberInfiniteTransition(label = "q-mascot")
+    val bob by motion.animateFloat(
+        initialValue = 0f, targetValue = if (thinking) -3.5f else 1.5f,
+        animationSpec = infiniteRepeatable(tween(if (thinking) 520 else 1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "q-bob"
+    )
+    val tilt by motion.animateFloat(
+        initialValue = -3f, targetValue = if (thinking) 3f else 0f,
+        animationSpec = infiniteRepeatable(tween(if (thinking) 430 else 1800), RepeatMode.Reverse),
+        label = "q-tilt"
+    )
+    Box(
+        Modifier.size(size).graphicsLayer { translationY = bob; rotationZ = tilt }
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = .95f), Color(0xFF72D7D1))), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = .55f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("🐱", fontSize = (size.value * .52f).sp)
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = size * .12f, bottom = size * .12f)
+            .size(size * .25f).background(Color(0xFF202A42), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = .8f), CircleShape), contentAlignment = Alignment.Center) {
+            Text("Q", color = Color.White, fontSize = (size.value * .12f).sp, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
+@Composable
 private fun Panel(fg: Color, glass: Color, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Column(
@@ -413,23 +441,10 @@ private fun SetupScreen(fg: Color, muted: Color, glass: Color, accent: Color, th
             Slider(threads.toFloat(), { setThreads(it.toInt().coerceAtLeast(1)) }, valueRange = 1f..Runtime.getRuntime().availableProcessors().coerceAtLeast(1).toFloat())
         }
         Panel(fg, glass) {
-            Text("Choose your main chat model", color = fg, fontWeight = FontWeight.SemiBold)
-            Text("The lightweight Qwen3 NPU dispatcher handles simple requests. This is the stronger model Qnet will load only when a task needs deeper reasoning or document analysis.", color = muted, fontSize = 10.sp, lineHeight = 15.sp)
-            modelCatalog.forEach { model ->
-                Row(Modifier.fillMaxWidth().clickable { setPreferredModel(model.name) }, verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(preferredModel == model.name, { setPreferredModel(model.name) })
-                    Column {
-                        Text(model.name, color = fg, fontSize = 11.sp)
-                        Text(model.size, color = muted, fontSize = 9.sp)
-                    }
-                }
-            }
+            Text("Your chat model", color = fg, fontWeight = FontWeight.SemiBold)
+            Text("Recommended: Qwen2.5 1.5B Instruct · about 1.1 GB. You can change or import another model later in Settings → Models.", color = muted, fontSize = 11.sp, lineHeight = 16.sp)
         }
-        Panel(fg, glass) {
-            Text("Automatic task dispatcher", color = fg, fontWeight = FontWeight.SemiBold)
-            Text("Qwen3 0.6B · Q4_0 · Qualcomm Hexagon NPU. Download it once from Models; Qnet uses it for short answers and task routing.", color = accent, fontSize = 10.sp, lineHeight = 15.sp)
-        }
-        Button(onClick = finish, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(17.dp)) { Text("Continue to model library →") }
+        Button(onClick = finish, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(17.dp)) { Text("Start using Qnet →") }
         Text("Choose your look and performance profile", color = muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
     }
 }
