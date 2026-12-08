@@ -34,9 +34,7 @@ object UpdateManager {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionCode
         }
-        val releases = JSONObject(readUrl(RELEASES_API)).optJSONArray("items")
-        // GitHub returns a JSON array, not an object. Keep parsing explicit.
-        val list = JSONArray(readUrl(RELEASES_API))
+        // GitHub releases endpoint returns a JSON array.
         val candidates = (0 until list.length()).mapNotNull { index ->
             val release = list.optJSONObject(index) ?: return@mapNotNull null
             if (release.optBoolean("draft", true)) return@mapNotNull null
