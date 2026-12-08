@@ -78,10 +78,11 @@ object SpreadsheetReader {
         Regex("<table:table-row\\b[^>]*>(.*?)</table:table-row>", RegexOption.DOT_MATCHES_ALL).findAll(xml).forEach { row ->
             rowIndex++
             val values = mutableListOf<String>()
-            Regex("<table:table-cell\\b([^>]*)>(.*?)</table:table-cell>|<table:covered-table-cell\\b[^>]*/?>", RegexOption.DOT_MATCHES_ALL)
+            Regex("<table:table-cell\\b([^>]*)>(.*?)</table:table-cell>|<table:table-cell\\b([^>]*)/>|<table:covered-table-cell\\b[^>]*/?>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(row.groupValues[1]).forEach { cell ->
                     if (++cellsSeen > MAX_CELLS) throw IllegalArgumentException("Spreadsheet exceeds the 20,000-cell extraction limit.")
-                    val attrs = cell.groupValues.getOrNull(1).orEmpty()
+                    val attrs = cell.groupValues.getOrNull(1)?.takeIf { it.isNotEmpty() }
+                        ?: cell.groupValues.getOrNull(3).orEmpty()
                     val body = cell.groupValues.getOrNull(2).orEmpty()
                     val repeatCount = Regex("""table:number-columns-repeated="(\d+)"""").find(attrs)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 100) ?: 1
                     val value = Regex("""(?:office:string-value|office:value)="([^"]+)"""").find(attrs)?.groupValues?.get(1)?.let(::decode)
