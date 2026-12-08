@@ -180,40 +180,19 @@ private fun QnetApp(activity: ComponentActivity) {
         }
     }
 
+    // Keep native inference runtimes out of Activity startup. Restore them
+    // only after an explicit user action from the Models screen.
     LaunchedEffect(Unit) {
         val activeUri = prefs.getString("active_model_uri", null)
         val npuWasActive = prefs.getBoolean("npu_model_active", false)
-        val activeModel = if (npuWasActive) null else (models.firstOrNull { it.uri == activeUri } ?: if (activeUri == null) models.lastOrNull() else null)
-        if (activeModel != null) {
-            busy = true
-            engine = "Restoring last model…"
-            val restore = withContext(Dispatchers.IO) {
-                runCatching {
-                    val target = prepareModelFile(activity, activeModel)
-                    NativeLlama.load(target.absolutePath, threads)
-                }.getOrElse { it.message ?: "Could not restore model." }
+        when {
+            npuWasActive -> {
+                engine = "Saved NPU model · open Models to load"
+                npuStatus = "Saved NPU model is available to load"
             }
-            busy = false
-            if (restore == null) {
-                loaded = activeModel.uri
-                prefs.edit().putString("active_model_uri", activeModel.uri).apply()
-                engine = "Ready · llama.cpp CPU · $threads threads"
-            } else {
-                loaded = null
-                engine = "Restore failed: $restore"
+            !activeUri.isNullOrBlank() -> {
+                engine = "Saved model · open Models to load"
             }
-        }
-        if (npuWasActive) {
-            busy = true
-            npuStatus = "Restoring Qualcomm NPU model…"
-            val restoreNpu = withContext(Dispatchers.IO) {
-                runCatching { GenieXRuntime.loadNpuModel(activity, GenieXRuntime.DEFAULT_MODEL) }
-            }
-            npuReady = restoreNpu.isSuccess
-            busy = false
-            npuStatus = if (restoreNpu.isSuccess) "Qwen3 0.6B · Hexagon NPU ready" else "NPU restore failed: ${restoreNpu.exceptionOrNull()?.message}"
-            engine = npuStatus
-            if (!npuReady) prefs.edit().putBoolean("npu_model_active", false).apply()
         }
     }
 
