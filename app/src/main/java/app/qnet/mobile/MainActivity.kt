@@ -24,6 +24,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +47,11 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -362,29 +368,69 @@ private fun QnetApp(activity: ComponentActivity) {
 }
 
 @Composable
-private fun CatMascot(accent: Color, thinking: Boolean, size: androidx.compose.ui.unit.Dp) {
-    val motion = rememberInfiniteTransition(label = "q-mascot")
-    val bob by motion.animateFloat(
-        initialValue = 0f, targetValue = if (thinking) -3.5f else 1.5f,
-        animationSpec = infiniteRepeatable(tween(if (thinking) 520 else 1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "q-bob"
-    )
-    val tilt by motion.animateFloat(
-        initialValue = -3f, targetValue = if (thinking) 3f else 0f,
-        animationSpec = infiniteRepeatable(tween(if (thinking) 430 else 1800), RepeatMode.Reverse),
-        label = "q-tilt"
-    )
-    Box(
-        Modifier.size(size).graphicsLayer { translationY = bob; rotationZ = tilt }
-            .background(Brush.linearGradient(listOf(accent.copy(alpha = .95f), Color(0xFF72D7D1))), CircleShape)
-            .border(1.dp, Color.White.copy(alpha = .55f), CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Text("🐱", fontSize = (size.value * .52f).sp)
-        Box(Modifier.align(Alignment.BottomEnd).padding(end = size * .12f, bottom = size * .12f)
-            .size(size * .25f).background(Color(0xFF202A42), CircleShape)
-            .border(1.dp, Color.White.copy(alpha = .8f), CircleShape), contentAlignment = Alignment.Center) {
-            Text("Q", color = Color.White, fontSize = (size.value * .12f).sp, fontWeight = FontWeight.Black)
+private fun CatMascot(accent: Color, thinking: Boolean, size: androidx.compose.ui.unit.Dp, reacting: Boolean = false) {
+    val motion = rememberInfiniteTransition(label = "q-cat")
+    val bob by motion.animateFloat(0f, if (thinking) -3.2f else if (reacting) -2f else 1f,
+        infiniteRepeatable(tween(if (thinking) 420 else 1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bob")
+    val sway by motion.animateFloat(-1f, if (thinking) 2.8f else if (reacting) 3f else 1f,
+        infiniteRepeatable(tween(if (thinking) 360 else if (reacting) 260 else 1900), RepeatMode.Reverse), label = "sway")
+    val blink by motion.animateFloat(1f, .12f,
+        infiniteRepeatable(tween(110, delayMillis = 2800), RepeatMode.Reverse), label = "blink")
+    val tailWag by motion.animateFloat(-12f, 14f,
+        infiniteRepeatable(tween(if (thinking) 300 else 720), RepeatMode.Reverse), label = "tail")
+    Box(Modifier.size(size).graphicsLayer { translationY = bob; rotationZ = sway }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val sx = this.size.width / 100f
+            val sy = this.size.height / 100f
+            fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
+            val tail = Path().apply {
+                moveTo(72f*sx, 70f*sy)
+                cubicTo((94f+tailWag)*sx, 76f*sy, (101f+tailWag)*sx, 43f*sy, (88f+tailWag)*sx, 38f*sy)
+            }
+            drawPath(tail, accent, style = Stroke(width = 8f*sx, cap = StrokeCap.Round))
+            val head = Path().apply {
+                moveTo(15f*sx,43f*sy); lineTo(12f*sx,13f*sy)
+                quadraticTo(12f*sx,7f*sy,19f*sx,11f*sy); lineTo(39f*sx,26f*sy)
+                quadraticTo(50f*sx,21f*sy,61f*sx,26f*sy); lineTo(81f*sx,11f*sy)
+                quadraticTo(88f*sx,7f*sy,88f*sx,15f*sy); lineTo(84f*sx,46f*sy)
+                quadraticTo(83f*sx,82f*sy,50f*sx,84f*sy
+                ); quadraticTo(17f*sx,82f*sy,15f*sx,43f*sy); close()
+            }
+            drawPath(head, Brush.linearGradient(listOf(Color(0xFFFAFCFF), Color(0xFFDCE5F5)), p(15f,10f), p(82f,85f)))
+            val leftEar = Path().apply { moveTo(18f*sx,17f*sy); lineTo(19f*sx,34f*sy); lineTo(34f*sx,27f*sy); close() }
+            val rightEar = Path().apply { moveTo(82f*sx,17f*sy); lineTo(81f*sx,34f*sy); lineTo(66f*sx,27f*sy); close() }
+            drawPath(leftEar, Color(0xFFFFB8C5)); drawPath(rightEar, Color(0xFFFFB8C5))
+            val eyeScale = if (thinking) .85f else blink.coerceAtLeast(.08f)
+            drawOval(Color(0xFF25334B), p(32f,43f+(1f-eyeScale)*5f), Size(7f*sx,12f*sy*eyeScale))
+            drawOval(Color(0xFF25334B), p(61f,43f+(1f-eyeScale)*5f), Size(7f*sx,12f*sy*eyeScale))
+            drawCircle(Color.White, 1.7f*sx, p(34f,45f)); drawCircle(Color.White, 1.7f*sx, p(63f,45f))
+            drawCircle(Color(0xFFFF9EAE), 3.2f*sx, p(50f,57f))
+            val smile = Path().apply {
+                moveTo(50f*sx,60f*sy); quadraticTo(45f*sx,67f*sy,40f*sx,62f*sy)
+                moveTo(50f*sx,60f*sy); quadraticTo(55f*sx,67f*sy,60f*sx,62f*sy)
+            }
+            drawPath(smile, Color(0xFF52617A), style = Stroke(width = 1.8f*sx, cap = StrokeCap.Round))
+            val whiskers = Path().apply {
+                moveTo(27f*sx,58f*sy); lineTo(12f*sx,55f*sy); moveTo(27f*sx,64f*sy); lineTo(13f*sx,67f*sy)
+                moveTo(73f*sx,58f*sy); lineTo(88f*sx,55f*sy); moveTo(73f*sx,64f*sy); lineTo(87f*sx,67f*sy)
+            }
+            drawPath(whiskers, Color(0xFF8997AD), style = Stroke(width = 1.4f*sx, cap = StrokeCap.Round))
+            drawLine(Color(0xFF536DCE), p(28f,75f), p(72f,75f), 4f*sy, cap = StrokeCap.Round)
+            drawCircle(Color(0xFF283754), 7f*sx, p(50f,78f))
+        }
+        Text("Q", color = Color.White, fontSize = (size.value*.13f).sp, fontWeight = FontWeight.Black,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = size*.105f))
+        if (thinking) {
+            Row(Modifier.align(Alignment.TopEnd).padding(top = size*.02f, end = size*.02f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                repeat(3) { i ->
+                    val dot by motion.animateFloat(.2f, 1f,
+                        infiniteRepeatable(tween(420, delayMillis = i*130), RepeatMode.Reverse), label = "thinking-dot-$i")
+                    Box(Modifier.size(size*.09f).graphicsLayer { alpha = dot }.background(accent, CircleShape))
+                }
+            }
+        } else if (reacting) {
+            Text("♥", color = Color(0xFFFF8FA3), fontSize = (size.value*.2f).sp,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = size*.02f, end = size*.03f))
         }
     }
 }
@@ -470,6 +516,7 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
         }
     }
     var generating by remember { mutableStateOf(false) }
+    var mascotAgrees by remember { mutableStateOf(false) }
     var activityLabel by remember { mutableStateOf("Preparing your prompt") }
     var showActions by remember { mutableStateOf(false) }
     var pendingExportText by remember { mutableStateOf("") }
@@ -595,13 +642,16 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
             }
             setMessages(history + Message("Qnet", answer.ifBlank { "(The model returned no text. Try a smaller model or fewer CPU threads.)" }))
             generating = false
+            mascotAgrees = true
+            delay(1100)
+            mascotAgrees = false
             activityLabel = "Ready"
         }
     }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            CatMascot(accent = accent, thinking = generating, size = 42.dp)
+            CatMascot(accent = accent, thinking = generating, size = 42.dp, reacting = mascotAgrees)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(if (generating) "Q is thinking…" else "Qnet", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -641,7 +691,7 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                             }
                         } else {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.Top) {
-                                CatMascot(accent = accent, thinking = generating && m == messages.lastOrNull(), size = 30.dp)
+                                CatMascot(accent = accent, thinking = generating && m == messages.lastOrNull(), size = 30.dp, reacting = mascotAgrees && m == messages.lastOrNull())
                                 Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text("Qnet", color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
