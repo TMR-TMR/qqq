@@ -124,3 +124,11 @@ Qualcomm documents `llama_cpp` as the GGUF runtime and `npu` as the Hexagon comp
 - Added quick-start prompts in an empty chat.
 - Assistant replies can be exported as DOCX, PDF, or TXT.
 - Model and settings screens use clearer labels and scrollable content areas.
+
+
+## 0.15.0 — in-app updates
+
+- Added a Settings updater that checks GitHub Releases for newer Qnet builds.
+- Downloads the APK inside Qnet and verifies the published SHA-256 digest before installation.
+- Android's package installer performs the final confirmation; app data and downloaded models are preserved by a normal in-place update.
+- GitHub releases now include a machine-readable update manifest.
