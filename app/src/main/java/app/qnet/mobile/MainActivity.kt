@@ -874,7 +874,6 @@ private fun ChatScreen(
             Text("Qnet can make mistakes. Check important information.", color = muted.copy(alpha = .78f), fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 3.dp))
         }
     }
-}
 
     if (showChatHistory) {
         AlertDialog(
