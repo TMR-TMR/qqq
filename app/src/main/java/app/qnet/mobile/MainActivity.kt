@@ -215,7 +215,7 @@ private fun QnetApp(activity: ComponentActivity) {
     } else listOf(Color(0xFFE9EFF8), Color(0xFFDCE7F6), Color(0xFFF8FAFE))
     val fg = if (darkMode) Color(0xFFF7F8FC) else Color(0xFF182234)
     val muted = if (darkMode) Color(0xFFAAB6CC) else Color(0xFF65738A)
-    val glass = if (darkMode) Color.White.copy(alpha = if (theme == QTheme.LIQUID || theme == QTheme.SYSTEM) .13f else .075f) else Color.White.copy(alpha = .58f)
+    val glass = if (darkMode) Color(0xFF202B40).copy(alpha = if (theme == QTheme.LIQUID || theme == QTheme.SYSTEM) .78f else .92f) else Color.White.copy(alpha = .76f)
     val accent = when (theme) { QTheme.MATERIAL -> if (darkMode) Color(0xFF80CBC4) else Color(0xFF287C79); QTheme.DARK -> Color(0xFFB7A2FF); QTheme.LIGHT -> Color(0xFF536DCE); else -> if (darkMode) Color(0xFFB7A2FF) else Color(0xFF536DCE) }
 
     MaterialTheme(colorScheme = if (!darkMode) lightColorScheme(primary = accent) else darkColorScheme(primary = accent)) {
@@ -649,13 +649,13 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             CatMascot(accent = accent, thinking = generating, size = 42.dp, reacting = mascotAgrees)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(if (generating) "Q is thinking…" else "Qnet", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (loaded) (if (useNpu) "On-device · NPU" else "On-device · CPU") else "Choose a model in settings", color = muted, fontSize = 10.sp, maxLines = 1)
+                Text(if (loaded) (if (useNpu) "On-device · NPU" else "On-device · CPU") else "Choose a model in Models", color = muted, fontSize = 10.sp, maxLines = 1)
             }
             Text("⚙", color = fg, fontSize = 21.sp, modifier = Modifier
                 .background(glass.copy(alpha = .7f), CircleShape)
@@ -703,8 +703,9 @@ private fun ChatScreen(activity: ComponentActivity, messages: List<Message>, set
                                     )
                                     if (m == messages.lastOrNull() && !generating && m.text.isNotBlank()) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                                            Text("Save DOCX", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { pendingExportText = m.text; docxExport.launch("Qnet-document.docx") }.padding(vertical = 5.dp))
-                                            Text("Save TXT", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { pendingExportText = m.text; textExport.launch("Qnet-document.txt") }.padding(vertical = 5.dp))
+                                            Text("DOCX", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { pendingExportText = m.text; docxExport.launch("Qnet-document.docx") }.padding(vertical = 6.dp))
+                                            Text("PDF", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { pendingExportText = m.text; pdfExport.launch("Qnet-document.pdf") }.padding(vertical = 6.dp))
+                                            Text("TXT", color = accent, fontSize = 10.sp, modifier = Modifier.clickable { pendingExportText = m.text; textExport.launch("Qnet-document.txt") }.padding(vertical = 6.dp))
                                         }
                                     }
                                 }
@@ -801,7 +802,7 @@ private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note:
     val categories = listOf("Text", "Image", "Video", "Music", "Documents")
     Column(Modifier.fillMaxSize()) {
         Text("Models", color = fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Discover, download and manage local models", color = muted, fontSize = 10.sp)
+        Text("One place for your local AI models", color = muted, fontSize = 11.sp)
         if (dlName != null || dlText.isNotBlank()) Panel(fg, glass) {
             Text(dlName ?: "Model download", color = fg, fontWeight = FontWeight.SemiBold)
             if (dlName != null) { LinearProgressIndicator(progress = { dlProgress }, Modifier.fillMaxWidth().padding(vertical = 7.dp)); Text(dlText, color = muted, fontSize = 10.sp); TextButton(onClick = cancel) { Text("Cancel download") } }
@@ -852,7 +853,7 @@ private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note:
                         Text(npuStatus, color = accent, fontSize = 10.sp)
                     }
                 }
-                item { Text("Language models", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Text("GGUF models supported by the CPU llama.cpp engine.", color = muted, fontSize = 10.sp) }
+                item { Text("Text models", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Download a model or import your own GGUF file.", color = muted, fontSize = 10.sp) }
                 items(modelCatalog.filter { it.name.contains(search, true) }) { item ->
                     Panel(fg, glass) {
                         Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(item.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(item.size, color = accent, fontSize = 10.sp) }; Button(onClick = { download(item) }, enabled = dlName == null && models.none { it.name == item.name }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) { Text(if (models.any { it.name == item.name }) "Added" else "↓ Get") } }
@@ -886,7 +887,7 @@ private fun ModelsScreen(activity: ComponentActivity, models: List<Model>, note:
                     }
                 }
             }
-            item { Row(verticalAlignment = Alignment.CenterVertically) { Text("My library", color = fg, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); TextButton(onClick = importModel) { Text("＋ Import GGUF") } }; Text(note, color = muted, fontSize = 10.sp) }
+            item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Your models", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); TextButton(onClick = importModel) { Text("＋ Import GGUF") } }; Text(note, color = muted, fontSize = 10.sp) }
             if (models.isEmpty()) item { Panel(fg, glass) { Text("No models added yet", color = fg); Text("Download a model above or import a GGUF file.", color = muted, fontSize = 10.sp) } }
             items(models) { m -> Panel(fg, glass) {
                 Text(m.name, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text(m.size + " · " + m.source, color = muted, fontSize = 10.sp)
@@ -920,7 +921,7 @@ private fun DeviceScreen(activity: ComponentActivity, fg: Color, muted: Color, g
     Column(Modifier.fillMaxSize()) {
         Text("Device intelligence", color = fg, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text("Hardware and thermal data exposed by Android", color = muted, fontSize = 10.sp)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) { items(rows) { r -> Panel(fg, glass) { Text(r.first.uppercase(), color = muted, fontSize = 8.sp, letterSpacing = 1.sp); Text(r.second, color = fg, fontSize = 12.sp) } } }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) { items(rows) { r -> Panel(fg, glass) { Text(r.first.uppercase(), color = muted, fontSize = 8.sp, letterSpacing = 1.sp); Text(r.second, color = fg, fontSize = 12.sp) } } }
     }
 }
 
@@ -933,7 +934,7 @@ private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: 
     val tempStatus = when (thermal) { PowerManager.THERMAL_STATUS_SEVERE, PowerManager.THERMAL_STATUS_CRITICAL, PowerManager.THERMAL_STATUS_EMERGENCY -> "Hot · reduce load"; PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"; PowerManager.THERMAL_STATUS_NONE, PowerManager.THERMAL_STATUS_LIGHT -> "Normal"; else -> "Unavailable" }
     Column(Modifier.fillMaxSize()) {
         Text("Settings", color = fg, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Panel(fg, glass) { Text("Appearance", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); QTheme.values().forEach { t -> Row(Modifier.fillMaxWidth().clickable { setTheme(t) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(theme == t, { setTheme(t) }); Text(t.label, color = fg, fontSize = 12.sp) } } } }
             item { Panel(fg, glass) {
                 Text("Compute power", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -944,7 +945,7 @@ private fun SettingsScreen(activity: ComponentActivity, theme: QTheme, profile: 
             } }
             item { Panel(fg, glass) { Text("Thermal protection", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Current Android thermal state: $tempStatus", color = accent, fontSize = 11.sp); Text("Thermal telemetry is read from Android. Automatic throttling/pause policies are a future step.", color = muted, fontSize = 10.sp) } }
             item { Panel(fg, glass) { Text("Acceleration", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Qnet now includes Qualcomm GenieX 0.10.0. On supported Snapdragon devices, the dedicated Qwen3 0.6B Q4_0 profile runs through the llama.cpp Hexagon backend on the NPU. Existing imported GGUF models still use the CPU backend until they are loaded through GenieX. Real-device validation is still required.", color = muted, fontSize = 11.sp, lineHeight = 17.sp) } }
-            item { Panel(fg, glass) { Text("Qnet 0.9.0 · development", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("First-run setup · In-app model catalog · New chat layout · Theme and compute controls", color = muted, fontSize = 10.sp) } }
+            item { Panel(fg, glass) { Text("About Qnet", color = fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Local-first AI workspace. Model support and acceleration depend on the selected runtime and device. Some media-generation engines are not yet integrated.", color = muted, fontSize = 10.sp, lineHeight = 15.sp) } }
         }
     }
 }
